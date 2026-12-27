@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 严格 CSP：脚本/样式/连接全部同源；上报不递归（SDK traceSDKInternal=false + 本页无二次外呼） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>链路追踪验证页 · trace-lab（本地实验）</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main class="wrap">
+  <header class="hd">
+    <h1>M0-2 · 浏览器链路追踪验证页</h1>
+    <p class="sub">浏览器 → 同源代理 → 网关 /api/exam/_trace/probe → svc-exam（Feign）→ svc-bank → MySQL + Redis → segment 上报 OAP。本页为<b>本地实验入口</b>，需先启动本地代理与追踪编排（见本目录 README）。</p>
+    <p class="badge-row"><span class="badge warn">需本地代理</span><span class="badge">仅回环 127.0.0.1</span><span class="badge">不保存任何 JWT / Cookie</span></p>
+  </header>
+
+  <section class="card">
+    <h2>SDK 注册配置（ClientMonitor.register · fetch 之前）</h2>
+    <dl class="cfg">
+      <dt>service</dt><dd>browser-local（不计入七 JVM 计数）</dd>
+      <dt>serviceVersion</dt><dd id="cfg-build">—</dd>
+      <dt>pagePath</dt><dd>/trace-lab（固定）</dd>
+      <dt>collector</dt><dd id="cfg-origin">—（同源代理）</dd>
+      <dt>上报周期</dt><dd><span id="cfg-interval">—</span> ms（traceTimeInterval 缩短）</dd>
+      <dt>关闭项</dt><dd>useFmp / enableSPA / jsErrors / apiErrors / resourceErrors / autoTracePerf / useWebVitals / detailMode（span 不带自定义标签）/ traceSDKInternal（上报不递归）</dd>
+    </dl>
+    <p id="sdk-status" class="muted">SDK 状态：初始化中…</p>
+  </section>
+
+  <section class="card">
+    <h2>发起一次验证请求</h2>
+    <div class="ctl">
+      <label for="scenario-sel">探针场景</label>
+      <select id="scenario-sel">
+        <option value="normal">normal（正常：MySQL + Redis 两次只读）</option>
+        <option value="error">error（固定测试异常：错误 span 归属 bank）</option>
+        <option value="timeout">timeout（bank 延迟 1.5s · exam 读超时 500ms → 降级）</option>
+        <option value="async">async（exam 线程池执行同一 Feign 调用）</option>
+      </select>
+      <button id="probe-btn" type="button">发起探针请求（单次 fetch）</button>
+    </div>
+    <p class="muted">页面只发起 fetch，不带任何身份头；授权由代理在服务端注入临时测试令牌。error / timeout / async 场景需后端开启 fault-enabled，否则后端返回 HTTP 400（G0101）受控拒绝。</p>
+
+    <h2>脱敏回执</h2>
+    <dl class="cfg receipt" id="receipt">
+      <dt>HTTP 状态</dt><dd id="rc-status">—</dd>
+      <dt>业务 code</dt><dd id="rc-code">—</dd>
+      <dt>message</dt><dd id="rc-msg">—</dd>
+      <dt>X-Request-Id（响应头）</dt><dd id="rc-reqid">—</dd>
+      <dt>包络 traceId（业务请求号）</dt><dd id="rc-env-traceid">—</dd>
+      <dt>浏览器携带 sw8</dt><dd id="rc-sw8-recv">—</dd>
+      <dt>代理实际转发 sw8</dt><dd id="rc-sw8-fwd">—</dd>
+    </dl>
+    <p class="muted">回执仅含状态、请求号、业务码与 sw8 有/无布尔位；不含令牌、SQL、返回值或任何身份信息。负对照（代理 TRACE_STRIP_SW8=true）下「转发 sw8」显示为 0，后端将生成与浏览器无关的新根 Trace。</p>
+  </section>
+
+  <section class="card">
+    <h2>浏览器 segment 上报状态</h2>
+    <p id="up-status" class="muted">等待首次验证请求后进入上报观察窗口…</p>
+    <ul id="upload-log" class="uplog"></ul>
+    <p class="muted">SDK 1.0.0 在 enableSPA=false 时仍会发出一次 /browser/perfData（空载荷）与页面关闭时 /browser/perfData/resources；代理按白名单拒绝（perf 相关开关已全部关闭），控制台对应一条失败日志属预期。</p>
+  </section>
+
+  <footer class="ft">
+    <p>设计依据：docs/08-链路追踪设计.md §3/§4 ｜ 编排：deploy/observability/ ｜ 代理与测试：本目录 proxy-server.mjs / proxy-server.test.mjs</p>
+  </footer>
+</main>
+<script src="./vendor/skywalking-client-js-1.0.0.js" defer></script>
+<script src="./app.js" defer></script>
+</body>
+</html>

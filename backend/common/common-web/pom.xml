@@ -44,6 +44,13 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- SkyWalking toolkit（M0-2，08 §4）：轻量 API——未挂 Agent 时 no-op（不连 OAP），
+             TraceIdFilter 用 TraceContext.traceId() 装载 MDC.swTraceId -->
+        <dependency>
+            <groupId>org.apache.skywalking</groupId>
+            <artifactId>apm-toolkit-trace</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

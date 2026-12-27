@@ -69,6 +69,40 @@ class TraceIdFilterTest {
         })).isInstanceOf(ServletException.class);
 
         assertThat(MDC.get("traceId")).as("异常路径也必须清理 MDC").isNull();
+        assertThat(MDC.get(SwTraceIds.MDC_SW_TRACE_ID)).as("异常路径也必须清理 swTraceId MDC").isNull();
         assertThat(response.getHeader(TraceIdFilter.HEADER)).as("响应头已先写入").isNotNull();
+    }
+
+    // ===== M0-2：swTraceId（08 §4）=====
+
+    /** 未挂 Agent 时 swTraceId 规整为 "-"，且绝不冒用请求号。 */
+    @Test
+    void should_put_normalized_sw_trace_id_into_mdc_without_agent() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/x");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicReference<String> swInChain = new AtomicReference<>();
+        AtomicReference<String> traceIdInChain = new AtomicReference<>();
+
+        filter.doFilter(request, response, (req, res) -> {
+            swInChain.set(MDC.get(SwTraceIds.MDC_SW_TRACE_ID));
+            traceIdInChain.set(MDC.get("traceId"));
+        });
+
+        assertThat(swInChain.get())
+                .as("无 Agent 时 swTraceId 恒为 '-'").isEqualTo("-")
+                .isNotEqualTo(traceIdInChain.get())
+                .as("严禁用请求号冒充 swTraceId");
+    }
+
+    /** finally 双键清理：swTraceId 与 traceId 均不得残留（线程池复用泄漏防线）。 */
+    @Test
+    void should_clear_sw_trace_id_mdc_after_request() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/x");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> { });
+
+        assertThat(MDC.get(SwTraceIds.MDC_SW_TRACE_ID)).as("swTraceId 必须随请求结束清理").isNull();
+        assertThat(MDC.get("traceId")).isNull();
     }
 }

@@ -47,6 +47,11 @@
         <springdoc.version>2.3.0</springdoc.version>
         <jacoco.version>0.8.12</jacoco.version>
 
+        <!-- M0-2 链路追踪 toolkit（与 Java Agent 9.5.0 匹配，deploy/observability/）：
+             纯轻量 API 依赖——未挂 Agent 时全为 no-op 默认实现（traceId="Ignored_Trace"），
+             不连 OAP、零网络副作用；挂 Agent 后由字节码增强接管。 -->
+        <skywalking.toolkit.version>9.5.0</skywalking.toolkit.version>
+
         <!-- 构建插件 -->
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.2.5</maven-surefire-plugin.version>
@@ -137,6 +142,13 @@
                 <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
                 <version>${springdoc.version}</version>
             </dependency>
+
+            <!-- SkyWalking toolkit（M0-2，08 §4：swTraceId 日志关联与显式 span 标记） -->
+            <dependency>
+                <groupId>org.apache.skywalking</groupId>
+                <artifactId>apm-toolkit-trace</artifactId>
+                <version>${skywalking.toolkit.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
@@ -161,6 +173,11 @@
                         <!-- JUnit 5；覆盖率 agent 经 jacoco prepare-agent 注入 argLine -->
                         <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
                     </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.3.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.springframework.boot</groupId>

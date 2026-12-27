@@ -1,0 +1,110 @@
+# =====================================================================
+# M0-2 SkyWalking 可观测性独立编排（08 §2，设计文档已批准）
+# - 项目名 il-m02-trace：与默认编排 lab 完全隔离（独立网络/卷/容器名），
+#   默认 deploy/docker-compose.yml 不含本文件任何组件，独立运行能力不受影响。
+# - profile tracing：不随任何默认 up 拉起；必须显式 --profile tracing。
+#   （三个服务全部声明 profile，裸 `docker compose up` 不会启动任何组件。）
+# - 版本锁定（08 §2 兼容矩阵，OAP 镜像内 bydb.dependencies.properties
+#   声明 bydb.version=0.8 / bydb.api.version=0.8，与 BanyanDB 0.8.0 配套）：
+#     apache/skywalking-banyandb:0.8.0    standalone
+#     apache/skywalking-oap-server:10.2.0 SW_STORAGE=banyandb
+#     apache/skywalking-ui:10.2.0         SW_OAP_ADDRESS=http://oap:12800
+# - 端口隔离（仅回环发布，rev-sec R1 同规）：
+#     127.0.0.1:11800 → OAP Agent gRPC（宿主机七 JVM 上报唯一入口）
+#     127.0.0.1:18080 → SkyWalking UI
+#     BanyanDB 不发布任何端口；OAP HTTP 12800 默认不发布，
+#     宿主代理场景用 docker-compose.proxy.yml 叠加（08 §2.2）。
+# - 内存预算（宿主 Docker 上限 7.34 GiB）：640m + 1800m + 256m = 2.7 GiB 封顶。
+#   OAP 堆上限 1152m + Metaspace 256m；BanyanDB standalone 实测冷启 <100MB。
+# 用法：
+#   cd deploy/observability
+#   docker compose --profile tracing up -d        # 拉起三组件
+#   docker compose --profile tracing down -v      # 清理（仅限本项目，08 §5 停用顺序）
+# =====================================================================
+name: il-m02-trace
+
+networks:
+  m02-net:
+    driver: bridge
+
+volumes:
+  m02-banyandb-data:
+
+services:
+  # ---------------- BanyanDB 0.8.0（standalone，先于 OAP 就绪） ----------------
+  # 0.8.0 数据根默认 /tmp，显式指到命名卷；gRPC 17912 / HTTP 17913（容器内自检）。
+  banyandb:
+    image: apache/skywalking-banyandb:0.8.0
+    container_name: m02-banyandb
+    profiles: ["tracing"]
+    command:
+      - standalone
+      - --measure-root-path=/bydb/data
+      - --stream-root-path=/bydb/data
+      - --property-root-path=/bydb/data
+      - --metadata-root-path=/bydb/data
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - m02-banyandb-data:/bydb/data        # 实验卷按轮隔离（08 §4），down -v 清理
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:17913/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    mem_limit: 640m
+    networks: [m02-net]
+
+  # ---------------- OAP 10.2.0（存储就绪后才启动） ----------------
+  # 镜像入口为 `java ${JAVA_OPTS} -classpath ... OAPServerStartUp`（实测 10.2.0），
+  # 堆控制走 JAVA_OPTS（非 SW_JAVA_OPTS）；存储经 application.yml/bydb.yml
+  # 的 ${SW_*} 占位符注入（实测存在）。HTTP 12800 仅容器网内部供 UI/代理使用。
+  oap:
+    image: apache/skywalking-oap-server:10.2.0
+    container_name: m02-oap
+    profiles: ["tracing"]
+    environment:
+      TZ: Asia/Shanghai
+      SW_STORAGE: banyandb
+      SW_STORAGE_BANYANDB_TARGETS: banyandb:17912
+      JAVA_OPTS: "-Xms512m -Xmx1152m -XX:MaxMetaspaceSize=256m -XX:+CrashOnOutOfMemoryError"
+    ports:
+      - "127.0.0.1:11800:11800"             # Agent gRPC，仅回环（08 §2.2）
+    depends_on:
+      banyandb:
+        condition: service_healthy
+    healthcheck:
+      # 10.2.0 实测：SW_HEALTH_CHECKER=default 后 /internalHealthCheck 仍 404（端点未随
+      # 模块注册），故就绪探针直接打 GraphQL 查询服务——它正是 UI/后续查询依赖的能力，
+      # 返回含 "data" 的 JSON 才算就绪（比端口探活更真实）。
+      test: ["CMD-SHELL", "curl -sf -X POST http://127.0.0.1:12800/graphql -H 'Content-Type: application/json' -d '{\"query\":\"{ version }\"}' | grep -q '\"data\"' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+    mem_limit: 1800m                        # heap 1152m+Metaspace 256m+native 余量，防 cgroup 突发 OOM-Kill
+    networks: [m02-net]
+
+  # ---------------- UI 10.2.0（OAP 查询可用后才启动） ----------------
+  ui:
+    image: apache/skywalking-ui:10.2.0
+    container_name: m02-ui
+    profiles: ["tracing"]
+    environment:
+      TZ: Asia/Shanghai
+      SW_OAP_ADDRESS: http://oap:12800      # 容器网内直连（08 §2.1）
+      JAVA_OPTS: "-Xms64m -Xmx192m"
+    ports:
+      - "127.0.0.1:18080:8080"              # 仅回环（rev-sec R1 同规）
+    depends_on:
+      oap:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 256m
+    networks: [m02-net]

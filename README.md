@@ -66,11 +66,58 @@ docker compose down
 
 网关默认监听 8080。检查 [用户服务健康状态](http://localhost:8080/api/user/actuator/health)，正常时应返回 `{"status":"UP"}`。数据库初始化脚本仅创建六个逻辑库。请在隔离的本地开发环境中运行。
 
+<a id="tracing"></a>
+## 分布式链路追踪与可观测性（可选启用）
+
+默认启动与构建**零侵入**：不引入任何追踪组件、不下载 Agent，业务行为与资源占用不变。需要观察跨服务链路时，按以下方式独立启用（完整设计见 [docs/08-链路追踪设计.md](docs/08-链路追踪设计.md)）。
+
+**1. 采集端（独立编排，不与默认 compose 共享任何资源）**
+
+```bash
+cd deploy/observability
+docker compose --profile tracing up -d
+# 浏览器上报验证需 OAP HTTP 回环可达时，叠加 proxy 文件：
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml --profile tracing up -d
+```
+
+SkyWalking OAP 10.2.0 + BanyanDB 0.8.0 + UI 10.2.0，独立项目 `il-m02-trace`、独立网络与卷；仅回环发布 `127.0.0.1:11800`（Agent gRPC）与 `127.0.0.1:18080`（UI）。版本锁定、镜像摘要、Agent 下载校验与隐私红线配置见 [deploy/observability/README.md](deploy/observability/README.md)。
+
+**2. 七 JVM 接入（可选参数，不加即无 Agent）**
+
+启动 jar 时追加 `-javaagent:.../skywalking-agent.jar`（9.5.0）并注入应用名 / 实例名 / 采集地址环境变量，完整命令见 [deploy/observability/README.md](deploy/observability/README.md)。
+
+**3. 浏览器链路验证页（本地）**
+
+[prototype/trace-lab/](prototype/trace-lab/README.md) 提供同源安全代理与验证页（浏览器侧 `browser-local`，不计入七 JVM 计数）。验证链路：
+
+```text
+浏览器（单次 fetch，SDK 注入 sw8）→ 本地代理（固定路由白名单 + 服务端注入临时测试令牌）
+  → 网关 /api/exam/_trace/probe → svc-exam（Feign）→ svc-bank
+    → MySQL（SELECT 1）与 Redis（GET）两个存储退出 span
+segment 上报 → OAP → BanyanDB → SkyWalking UI 查询
+```
+
+代理支持 `TRACE_STRIP_SW8` 负对照（剥离 sw8 后转发，验证后端生成独立新根）；自带 `node --test` 自动化测试。
+
+**4. 双 ID 日志关联**
+
+响应与日志同时携带 `X-Request-Id`（32 位十六进制业务请求号，追踪关闭时依然有效）与 `swTraceId`（SkyWalking Trace ID，无追踪上下文时显示短横线）：以请求号定位网关与服务日志行，再以 swTraceId 在 UI 打开完整链路，反向亦然。
+
+**隐私脱敏原则**：只采合成数据；禁采请求体 / 参数 / 响应体、身份头、用户标识、SQL 绑定值、Redis 实参及原始异常内容；Agent 配置已显式关闭 HTTP 参数、JDBC 绑定值与 Redis 实参采集；浏览器端 `detailMode` 关闭（span 不带自定义标签）且 CSP 限定同源。
+
+**5. 本地真机实测摘要（`run-20261227-r2`，2026-12-27 16:19~16:25 +08:00）**
+
+- **全链路贯通（同一 Trace `8f953e9f-7ffc-41f6-aa78-d260f04e7d7e`，31 spans）**：真实 Chrome 点击触发 `browser-local` → `gateway-service`（WebFlux + SCG）→ `svc-exam`（Tomcat + Feign）→ `svc-bank`（Tomcat + MySQL JDBC `SELECT 1` + Lettuce `GET`），全部 7 个服务注册至 OAP 10.2.0。
+- **故障 / 异步 / 双 ID 日志**：`error` / `timeout`（500ms 读超时 + 独立 `exam-fallback` span） / `async`（`CallableWrapper` `CROSS_THREAD` 跨线程同 Trace）全量落库；`gateway-service`、`svc-exam`、`svc-bank` 三端 JSON 日志以同一 `X-Request-Id` 与 `swTraceId` 双向可查（关闭 Agent 后 `swTraceId` 规整为 `-`）。
+- **开关对照（8 并发，10s 预热 + 30s 采样；注：网关 30 QPS Sentinel 限流保持生效）**：Agent 关闭（`ok=906`，429 限流 `198,602` / 99.55%）vs 7 JVM 全采样（`ok=906`，429 限流 `150,716` / 99.40%）；因受 30 QPS 限流封顶，有效吞吐均为 `30.2 req/s`（不代表无上限吞吐差），客户端 P95 `20.41 ms → 35.54 ms`（+15.13 ms），7 JVM 平均总 RSS `2169 MB → 2306 MB`（+137 MB，+6.32%，约 +19.6 MB/JVM）。
+
+![SkyWalking UI 10.2.0 实测总览（run-20261227-r2 · 2026-12-27 15:52~16:22 UTC+8 · General-Root 七服务实采）](docs/images/m0-2/01-skywalking-services.png)
+
 ## 项目结构
 
 | 目录 | 内容 |
 | --- | --- |
-| [prototype](prototype/) | 用户端、管理端、主题与交互检查脚本 |
+| [prototype](prototype/) | 用户端、管理端、链路追踪验证页（trace-lab）、主题与交互检查脚本 |
 | [backend/common](backend/common/) | 响应格式、鉴权组件、Redis 和服务间契约 |
 | [backend/gateway](backend/gateway/) | 统一路由、身份校验、访问控制和请求追踪 |
 | [backend/services](backend/services/) | 用户、题库、学习、考试、AI、运营六个服务骨架 |

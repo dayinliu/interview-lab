@@ -1,0 +1,45 @@
+# =====================================================================
+# M0-2 SkyWalking Java Agent 网关专用配置（gateway-service，08 §2.3）
+# 与六业务服务的 agent.config 差异：
+#   1) 使用独立 Agent 目录 skywalking-agent-gateway（download-agent.sh --gateway
+#      生成：复制发行包目录后，将 optional-plugins/ 中 Gateway 4.x 所需插件移入
+#      plugins/ 启用）。六服务用未启用可选插件的原始目录 skywalking-agent。
+#   2) 默认 service_name 指向 gateway-service。
+# 启用方式：
+#   java -javaagent:<agent-gw>/skywalking-agent.jar \
+#        -Dskywalking.agent.config_file=<repo>/deploy/observability/skywalking/agent.config.gateway \
+#        -jar gateway.jar
+# 重复增强核查（08 §2.3，运行期职责，后端岗执行）：
+#   启用 apm-spring-webflux-6.x-plugin 后，与主插件集内的
+#   apm-reactor-netty-plugin 存在重叠增强面（WebFlux 入口 span 与
+#   Reactor Netty HTTP span 父子关系需在增强日志与 Trace 中核实，
+#   若产生重复同义 span 则移除 webflux 插件仅留 reactor-netty）。
+# =====================================================================
+
+# ---------- 基础注册 ----------
+agent.service_name=${SW_AGENT_NAME:gateway-service}
+agent.instance_name=${SW_AGENT_INSTANCE_NAME:}
+collector.backend_service=${SW_AGENT_COLLECTOR_BACKEND_SERVICES:127.0.0.1:11800}
+
+# ---------- 采样（08 §4：全采） ----------
+agent.sample_n_per_3_secs=${SW_AGENT_SAMPLE:-1}
+
+# ---------- 隐私红线（08 §4，与六服务一致，逐项显式关闭） ----------
+# 键名经 9.5.0 发行包 config/agent.config 逐项核对（2026-12-27）。
+# 网关是浏览器入口：显式关闭 HTTP 参数/请求体/自定义头采集。
+# 注：spring-webflux 插件的 url tag 仍会记录请求 query string，
+# 业务接口严禁在 URL query string 中传递任何令牌/密码/PII 等敏感参数。
+plugin.tomcat.collect_http_params=false
+plugin.springmvc.collect_http_params=false
+plugin.httpclient.collect_http_params=false
+plugin.feign.collect_request_body=false
+plugin.nettyhttp.collect_request_body=false
+plugin.http.include_http_headers=
+plugin.jdbc.trace_sql_parameters=false
+plugin.lettuce.trace_redis_parameters=false
+plugin.jedis.trace_redis_parameters=false
+plugin.redisson.trace_redis_parameters=false
+
+# ---------- 其他 ----------
+agent.ignore_suffix=.jpg,.jpeg,.js,.css,.png,.bmp,.ico,.gif,.svg,.woff,.woff2,.ttf
+logging.level=${SW_AGENT_LOGGING_LEVEL:INFO}

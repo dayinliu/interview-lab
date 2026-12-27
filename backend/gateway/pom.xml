@@ -33,6 +33,13 @@
             <artifactId>spring-cloud-starter-loadbalancer</artifactId>
         </dependency>
 
+        <!-- SkyWalking toolkit（M0-2，08 §4）：TraceAccessLogGlobalFilter 读 swTraceId；
+             轻量 API，未挂 Agent 时 no-op（不连 OAP） -->
+        <dependency>
+            <groupId>org.apache.skywalking</groupId>
+            <artifactId>apm-toolkit-trace</artifactId>
+        </dependency>
+
         <!-- Nacos 注册 + 配置（optional import，不阻断离线启动） -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>

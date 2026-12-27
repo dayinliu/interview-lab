@@ -114,6 +114,18 @@
 
     <build>
         <plugins>
+            <!-- 默认生产构建排除 trace-lab 探针类与配置（08 §2.4 / AC7）；
+                 仅本地追踪验证时通过 mvn package -Ptrace-lab 显式打入 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>com/interviewlab/bank/tracelab/**</exclude>
+                        <exclude>application-trace-lab.yml</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <!-- 打包可执行 fat jar（repackage 由 interview-lab-parent pluginManagement 统一配置） -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
@@ -121,4 +133,21 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>trace-lab</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <configuration>
+                            <excludes combine.self="override"/>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

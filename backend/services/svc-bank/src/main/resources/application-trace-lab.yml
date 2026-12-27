@@ -1,0 +1,36 @@
+# ======================================================================
+# M0-2 trace-lab 本地独立静态发现配置（docs/08 §2，仅本地实验，AC7 隔离红线）
+# 仅当显式激活 profile `trace-lab` 时加载；默认配置/Nacos 模式不受任何影响。
+# ======================================================================
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+    discovery:
+      client:
+        simple:
+          instances:
+            svc-user:
+              - uri: http://127.0.0.1:8101
+            svc-bank:
+              - uri: http://127.0.0.1:8102
+            svc-learning:
+              - uri: http://127.0.0.1:8103
+            svc-exam:
+              - uri: http://127.0.0.1:8104
+            svc-ai:
+              - uri: http://127.0.0.1:8105
+            svc-admin:
+              - uri: http://127.0.0.1:8106
+
+# 内部探针双开关（默认全部关闭，防误激活 trace-lab profile 意外暴露探针/故障注入，08 §2.4）：
+# 本地实验时需在启动命令中显式开启：
+#   -Dinterviewlab.trace-lab.enabled=true
+#   -Dinterviewlab.trace-lab.fault-enabled=true
+interviewlab:
+  trace-lab:
+    enabled: false
+    fault-enabled: false

@@ -1,0 +1,36 @@
+# ======================================================================
+# M0-2 trace-lab 本地独立静态发现配置（docs/08 §2，仅本地实验，AC7 隔离红线）
+# 仅当显式激活 profile `trace-lab` 时加载；默认配置/Nacos 模式不受任何影响。
+# - 禁用远程 Nacos Config/Discovery（纯本地回环环境，不连注册中心/配置中心）
+# - SimpleDiscoveryClient 静态映射全部 svc-* → 127.0.0.1:8101~8106，
+#   使 lb:// 路由在纯本地环境独立命中回环端口（路由/JWT 白名单零改动）
+# ======================================================================
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+    discovery:
+      client:
+        simple:
+          instances:
+            svc-user:
+              - uri: http://127.0.0.1:8101
+            svc-bank:
+              - uri: http://127.0.0.1:8102
+            svc-learning:
+              - uri: http://127.0.0.1:8103
+            svc-exam:
+              - uri: http://127.0.0.1:8104
+            svc-ai:
+              - uri: http://127.0.0.1:8105
+            svc-admin:
+              - uri: http://127.0.0.1:8106
+  data:
+    redis:
+      # 本地实验宿主 Redis（jti 黑名单只读分区 db0；主配置默认 host=redis 容器名）
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DB:0}

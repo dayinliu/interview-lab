@@ -1,0 +1,3 @@
+# 本目录交付物说明：compose / agent.config / 脚本 / README 入库；
+# Agent 压缩包与解压产物为可复现的临时下载物（可由 download-agent.sh 重建），不入库。
+.cache/

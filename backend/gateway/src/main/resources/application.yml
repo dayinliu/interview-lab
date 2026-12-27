@@ -96,10 +96,12 @@ management:
         enabled: true
 
 # JSON 行控制台日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
-# traceId 由 TraceIdGlobalFilter 写入 exchange，uid 由鉴权后的透传链路（M2+ 接入）注入
+# traceId 由 TraceIdGlobalFilter 写入 exchange，uid 由鉴权后的透传链路（M2+ 接入）注入；
+# swTraceId 键保留（M0-2，08 §4）：WebFlux 不落 MDC（防 Netty 线程池残留），
+# 真实值由 TraceAccessLogGlobalFilter 的访问日志行携带（op/status/costMs/traceId/swTraceId）
 logging:
   pattern:
-    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","msg":"%msg"}%n'
+    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","swTraceId":"%X{swTraceId:--}","msg":"%msg"}%n'
   level:
     root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志
 

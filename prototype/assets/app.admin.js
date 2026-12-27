@@ -116,7 +116,7 @@ var AUDIT_LOGS = [
 ];
 
 /* ================= 基础 / 路由 ================= */
-var ADMIN_VIEWS = ['dashboard','questions','editor','import','qc','taxonomy','routesmgmt','exams','users','settings','audit'];
+var ADMIN_VIEWS = ['dashboard','questions','editor','import','qc','taxonomy','routesmgmt','exams','users','settings','audit','monitor'];
 var currentAdminRoute = 'dashboard';
 var filterPendingImport = false, filterDraftQuestions = false;
 function go(r, opts) {

@@ -92,6 +92,7 @@
     <a data-r="exams" onclick="go('exams')">🧪 试卷管理</a>
     <a data-r="users" onclick="go('users')">👥 用户管理</a>
     <a data-r="settings" onclick="go('settings')">⚙ AI 配额与设置</a>
+    <a data-r="monitor" onclick="go('monitor')">📡 监控中心</a>
   </aside>
   <main class="admin-main container" style="padding-top:0">
 
@@ -411,6 +412,50 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- 监控中心 A12（M0-2 · SkyWalking 链路追踪 · 只读静态说明，不实时拉取监控数据） -->
+    <section class="view" id="a-monitor" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">监控中心（M0-2 · 链路追踪）</h2>
+        <span class="muted small">只读静态说明 · 默认零侵入，需本地显式启用</span>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-3)">可观测性架构概览</h3>
+          <table class="tbl">
+            <tr><th>节点</th><th>说明</th></tr>
+            <tbody>
+              <tr><td>browser-local</td><td class="small muted">浏览器验证页（trace-lab），不计入七 JVM 计数</td></tr>
+              <tr><td>gateway-service</td><td class="small muted">统一入口 :8080 · 消费浏览器 sw8 并为下游生成新出口上下文</td></tr>
+              <tr><td>svc-user / svc-bank / svc-learning / svc-exam / svc-ai / svc-admin</td><td class="small muted">六个微服务 :8101~8106（验证链为 exam → bank）</td></tr>
+              <tr><td>SkyWalking OAP 10.2.0</td><td class="small muted">Agent gRPC 11800 · HTTP 12800，仅回环发布</td></tr>
+              <tr><td>BanyanDB 0.8.0</td><td class="small muted">standalone 存储，不发布端口，独立卷按轮隔离</td></tr>
+              <tr><td>SkyWalking UI 10.2.0</td><td class="small muted">127.0.0.1:18080，仅本机回环访问</td></tr>
+            </tbody>
+          </table>
+          <p class="muted small" style="margin-top:var(--lab-space-3)">启用方式：deploy/observability/docker-compose.yml --profile tracing（独立项目 il-m02-trace）；默认编排不含任何追踪组件。</p>
+        </div>
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-3)">本地 SkyWalking UI 入口</h3>
+          <p class="small">UI 地址：<b>127.0.0.1:18080</b>（仅限本机回环访问）</p>
+          <p class="muted small">前置条件：本地已启动 tracing profile（BanyanDB → OAP → UI 依次就绪）；未启动时该地址不可达属预期，不代表故障。</p>
+          <p class="muted small">浏览器链路验证：prototype/trace-lab/ 提供同源安全代理 + 验证页（先按其 README 配置本地临时测试令牌并启动 node proxy-server.mjs，再访问代理首页）。验证链：浏览器 → 代理 → 网关 /api/exam/_trace/probe → svc-exam（Feign）→ svc-bank → MySQL 与 Redis 退出 span → segment 上报 OAP。</p>
+        </div>
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-3)">双 ID 日志关联（X-Request-Id ↔ swTraceId）</h3>
+          <p class="small">X-Request-Id：32 位十六进制业务请求号，贯穿网关与各服务日志及响应包络 traceId 字段；追踪关闭时依然有效。</p>
+          <p class="small">swTraceId：SkyWalking Trace ID，仅在活动追踪上下文存在时输出，无上下文统一显示短横线，禁止用请求号冒充。</p>
+          <p class="muted small">关联方法：以请求号检索网关 / 服务日志 → 同一请求的日志行同时携带两种 ID → 用 swTraceId 在 SkyWalking UI 打开完整链路；反向（UI Trace → 日志）同理。</p>
+        </div>
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-3)">采样与隐私脱敏红线</h3>
+          <p class="small">采样：功能验证全采（agent.sample_n_per_3_secs=-1）；性能对照按设计 §5 口径另行执行，本页不展示任何性能数据。</p>
+          <p class="small">红线：只采合成数据；禁采请求体 / 参数 / 响应体、身份头、用户标识、SQL 绑定值、Redis 实参及原始异常内容；agent.config 已显式关闭 HTTP 参数、JDBC 绑定值与 Redis 实参采集。</p>
+          <p class="muted small">浏览器端：CSP 限定同源、detailMode 关闭（span 不携带自定义标签）、验证页不保存任何 JWT / Cookie，授权由本地代理在服务端注入临时令牌。</p>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top:var(--lab-space-3)">设计依据：docs/08-链路追踪设计.md §3/§4/§5 ｜ 编排与 Agent 配置：deploy/observability/README.md。实测摘要与真实 SkyWalking UI 截图见 README.md 与 docs/images/m0-2/，本页不含虚构指标。</p>
     </section>
 
     <!-- 审计日志 A11 -->

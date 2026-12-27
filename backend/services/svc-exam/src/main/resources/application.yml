@@ -52,7 +52,8 @@ management:
 logging:
   pattern:
     # JSON 行日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
-    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载
-    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","msg":"%msg"}%n'
+    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载；
+    # swTraceId 由 TraceIdFilter 经 SkyWalking toolkit 读取（M0-2，08 §4），未挂 Agent 时为 "-"
+    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","swTraceId":"%X{swTraceId:--}","msg":"%msg"}%n'
   level:
     root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志
