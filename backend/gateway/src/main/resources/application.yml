@@ -1,0 +1,132 @@
+# gateway-service :8080（02 §3 端口与路由，项目规范）
+# 凭据红线（03 §7）：JWT_SECRET 等一律环境变量注入，仓库内零真实值。
+server:
+  port: ${HTTP_PORT:8080}
+
+spring:
+  application:
+    name: gateway-service
+  main:
+    # 网关强制 Reactive（WebFlux），防止意外引入 Servlet 栈后误启 Tomcat
+    web-application-type: reactive
+  config:
+    # Nacos 配置中心可选启用：optional: 前缀保证离线启动不阻断（02 §5）；
+    # group 显式 INTERVIEW_LAB_GROUP（rev-arch R1：与 6 个 svc-* 的 config.import 变量名/分组统一）
+    import:
+      - optional:nacos:common.yaml?group=INTERVIEW_LAB_GROUP
+      - optional:nacos:gateway.yaml?group=INTERVIEW_LAB_GROUP
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}   # 离线开发置 false
+        server-addr: ${NACOS_ADDR:localhost:8848}  # 与 svc-* 统一变量名（rev-arch R1）
+        namespace: ${NACOS_NAMESPACE:}             # 空 = public，Nacos standalone 唯一默认 ns
+        group: INTERVIEW_LAB_GROUP
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:false}
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: INTERVIEW_LAB_GROUP
+    sentinel:
+      # 默认开启（rev-arch R1：保证 SentinelGatewayConfig 离线默认规则随启动生效）；
+      # dashboard 地址默认空 = 不连控制台（可选 compose profile: ops 拉起后注入）
+      enabled: ${SENTINEL_ENABLED:true}
+      transport:
+        dashboard: ${SENTINEL_DASHBOARD_ADDR:}
+      eager: false
+    gateway:
+      routes:
+        # 管理路由必须先于各服务通配路由（角色在网关强制：RoleCheck，02 §3.2）
+        - id: svc-user-admin
+          uri: lb://svc-user
+          predicates: [ "Path=/api/user/admin/**" ]
+          filters: [ "StripPrefix=2", "RoleCheck" ]
+        - id: svc-user
+          uri: lb://svc-user
+          predicates: [ "Path=/api/user/**" ]
+          filters: [ "StripPrefix=2" ]
+        - id: svc-bank-admin
+          uri: lb://svc-bank
+          predicates: [ "Path=/api/bank/admin/**" ]
+          filters: [ "StripPrefix=2", "RoleCheck" ]
+        - id: svc-bank
+          uri: lb://svc-bank
+          predicates: [ "Path=/api/bank/**" ]
+          filters: [ "StripPrefix=2" ]
+        - id: svc-learning
+          uri: lb://svc-learning
+          predicates: [ "Path=/api/learning/**" ]
+          filters: [ "StripPrefix=2" ]
+        - id: svc-exam-admin
+          uri: lb://svc-exam
+          predicates: [ "Path=/api/exam/admin/**" ]
+          filters: [ "StripPrefix=2", "RoleCheck" ]
+        - id: svc-exam
+          uri: lb://svc-exam
+          predicates: [ "Path=/api/exam/**" ]
+          filters: [ "StripPrefix=2" ]
+        - id: svc-ai-admin
+          uri: lb://svc-ai
+          predicates: [ "Path=/api/ai/admin/**" ]
+          filters: [ "StripPrefix=2", "RoleCheck" ]
+        - id: svc-ai
+          uri: lb://svc-ai
+          predicates: [ "Path=/api/ai/**" ]
+          filters: [ "StripPrefix=2" ]
+        - id: svc-admin
+          uri: lb://svc-admin
+          predicates: [ "Path=/api/admin/**" ]
+          filters: [ "StripPrefix=2", "RoleCheck" ]
+        # /internal/** 永不路由（02 §3.2 禁止项）；JwtAuth 过滤器显式拒绝 + 无路由双层 404
+  data:
+    redis:
+      # db0 = svc-user 分区（jti 黑名单，02 §9）；gateway 只读该分区
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DB:0}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus   # prometheus 留口子（02 §12，本地不部署；rev-arch R1 补齐依赖）
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# JSON 行控制台日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
+# traceId 由 TraceIdGlobalFilter 写入 exchange，uid 由鉴权后的透传链路（M2+ 接入）注入
+logging:
+  pattern:
+    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","msg":"%msg"}%n'
+  level:
+    root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志
+
+# springdoc WebFlux 聚合（03 §8）：/docs 聚合各服务 /v3/api-docs（匿名白名单放行）
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    path: /docs
+    urls:
+      - name: user-service
+        url: /api/user/v3/api-docs
+      - name: bank-service
+        url: /api/bank/v3/api-docs
+      - name: learning-service
+        url: /api/learning/v3/api-docs
+      - name: exam-service
+        url: /api/exam/v3/api-docs
+      - name: ai-service
+        url: /api/ai/v3/api-docs
+      - name: admin-service
+        url: /api/admin/v3/api-docs
+
+lab:
+  security:
+    jwt:
+      # HS256 共享密钥（02 §4，仅 gateway 与 svc-user）；为空或长度不足 32 字节 → 启动 fail-fast
+      secret: ${JWT_SECRET:}
+      access-ttl-seconds: ${JWT_ACCESS_TTL:7200}
+      refresh-ttl-seconds: ${JWT_REFRESH_TTL:604800}

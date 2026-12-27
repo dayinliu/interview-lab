@@ -1,0 +1,21 @@
+# =====================================================================
+# lab 服务通用镜像（gateway 与 svc-* 共用，02 §10）：复制 Maven 预编译 fat jar。
+# 构建顺序：先在 backend 执行 mvn package -DskipTests 产出各模块 fat jar，
+# 再由 docker compose build 以 --build-arg MODULE_PATH=<module 相对路径> 构建。
+#   例：MODULE_PATH=gateway            → COPY backend/gateway/target/*.jar
+#       MODULE_PATH=services/svc-user  → COPY backend/services/svc-user/target/*.jar
+# 基于 eclipse-temurin:17-jre-alpine（本地已缓存镜像）；alpine 自带 busybox wget，
+# 供 compose healthcheck `wget -qO- http://127.0.0.1:<port>/actuator/health` 使用。
+# =====================================================================
+FROM eclipse-temurin:17-jre-alpine
+
+ARG MODULE_PATH
+
+ENV TZ=Asia/Shanghai \
+    JAVA_OPTS=""
+
+# COPY 通配 *.jar 天然排除 repackage 产生的 *.original（薄包）
+COPY backend/${MODULE_PATH}/target/*.jar /app/app.jar
+
+# JAVA_OPTS 经环境注入（compose 内统一配 -Xms/-Xmx 与 -Duser.timezone）
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

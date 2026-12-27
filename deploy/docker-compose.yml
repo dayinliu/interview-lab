@@ -1,0 +1,380 @@
+# =====================================================================
+# lab 本地单机编排（02 §10，项目规范）
+# - 镜像严格复用本地缓存标签：mysql:8.4 / redis:7.2-alpine / nacos/nacos-server:v2.3.2
+#   / eclipse-temurin:17-jre-alpine（服务镜像经 Dockerfile.service 构建）
+# - 对外仅发布 gateway 业务端口（唯一业务入口，02 §3.1）；svc-* 仅内网可达
+# - MySQL 宿主机端口默认 3307：避开本机 3306（02 §11 并存红线）
+# - 内存预算：900+200+640+512+512+448*5 = 5004m ≈ 4.89 GiB（02 §10）
+# 用法：
+#   1) cd backend && mvn -B package -DskipTests        # 先产出各 fat jar
+#   2) cd deploy && cp .env.example .env               # 按需修改（不入库）
+#   3) docker compose up -d                               # 默认拉起全栈
+#      docker compose --profile ops up -d                 # 追加 sentinel-dashboard
+# =====================================================================
+name: lab
+
+networks:
+  lab-net:
+    driver: bridge
+
+volumes:
+  lab-mysql-data:
+
+services:
+  # ---------------- 基础设施 ----------------
+  mysql:
+    image: mysql:8.4
+    container_name: lab-mysql
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --innodb-buffer-pool-size=384M    # 6 库单实例足够本地（02 §10）
+      - --performance-schema=OFF          # 降内存开销
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"   # 宿主机 3307 避开本机 3306；仅回环（rev-sec R1）
+    volumes:
+      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro   # 幂等建 6 库
+      - lab-mysql-data:/var/lib/mysql      # 数据卷保留（down 不加 -v，02 §11）
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 900m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: lab-redis
+    environment:
+      TZ: Asia/Shanghai
+    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]   # 200m 容器留 72m 缓冲防 OOM-Kill（02 §9）
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    mem_limit: 200m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: lab-nacos
+    environment:
+      TZ: Asia/Shanghai
+      MODE: standalone                    # 内嵌 Derby，生产化才切 MySQL 存储（02 §5）
+      NACOS_AUTH_ENABLE: "false"          # 本地注册中心免鉴权（仅绑定本地端口）
+      JVM_XMS: 256m
+      JVM_XMX: 384m
+    ports:
+      - "127.0.0.1:8848:8848"             # 控制台 http://localhost:8848/nacos（仅回环，rev-sec R1）
+      - "127.0.0.1:9848:9848"             # 客户端 gRPC（8848+1000）
+    healthcheck:
+      # 镜像内 curl/wget 二选一兜底（不同基础镜像内置器不同）
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8848/nacos/v1/console/health/readiness || wget -qO- http://127.0.0.1:8848/nacos/v1/console/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    mem_limit: 640m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # ---------------- 业务服务 ----------------
+  # 统一构建：context=仓库根，ARG MODULE_PATH 指向模块 target/*.jar
+  # gateway yml 默认即 ${NACOS_ADDR}/空 namespace（public），与 6 个 svc-* 同名变量
+  # 直接注入即可互发现（rev-arch R1：已删除 NACOS_SERVER_ADDR / SPRING_CLOUD_* 冗余兜底）。
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: gateway
+    image: lab-gateway:local
+    container_name: lab-gateway
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx384m -Duser.timezone=Asia/Shanghai"
+      NACOS_ADDR: nacos:8848              # 与 svc-* 统一变量名（gateway yml 同名读取）
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      NACOS_DISCOVERY_ENABLED: "true"
+      REDIS_HOST: redis                   # db0 只读 jti 黑名单（02 §9）
+      REDIS_PORT: "6379"
+      JWT_SECRET: ${JWT_SECRET}           # 网关 JWT 校验（03 §7 红线：仅环境注入）
+    ports:
+      - "${HTTP_PORT:-8080}:8080"         # 对外唯一业务端口（.env.example HTTP_PORT 对齐，rev-sec R1）
+    depends_on:
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 512m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-user :8101（lab_user / db0）——唯一持有 JWT_SECRET 的业务服务（02 §4）
+  svc-user:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-user
+    image: lab-svc-user:local
+    container_name: lab-svc-user
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      JWT_SECRET: ${JWT_SECRET}
+      WECHAT_MOCK_ENABLED: ${WECHAT_MOCK_ENABLED:-true}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    expose:
+      - "8101"                            # 仅内网（02 §3.1 禁止业务服务直暴宿主机端口）
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8101/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 448m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-bank :8102（lab_bank / db1）——全文检索+导入，预算 512m/-Xmx384m（02 §10）
+  svc-bank:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-bank
+    image: lab-svc-bank:local
+    container_name: lab-svc-bank
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx384m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+    expose:
+      - "8102"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8102/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 512m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-learning :8103（lab_learn / db2）
+  svc-learning:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-learning
+    image: lab-svc-learning:local
+    container_name: lab-svc-learning
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+    expose:
+      - "8103"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8103/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 448m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-exam :8104（lab_exam / db3）
+  svc-exam:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-exam
+    image: lab-svc-exam:local
+    container_name: lab-svc-exam
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+    expose:
+      - "8104"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8104/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 448m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-ai :8105（lab_ai / db4）——AI 上游 Key 仅注入本服务
+  svc-ai:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-ai
+    image: lab-svc-ai:local
+    container_name: lab-svc-ai
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      AI_MODEL: ${AI_MODEL:-deepseek-flash}
+    expose:
+      - "8105"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8105/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 448m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # svc-admin :8106（lab_ops / db5）——汇聚层，单向向下聚合（02 §8）
+  svc-admin:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.service
+      args:
+        MODULE_PATH: services/svc-admin
+    image: lab-svc-admin:local
+    container_name: lab-svc-admin
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx320m -Duser.timezone=Asia/Shanghai"
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
+    expose:
+      - "8106"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nacos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8106/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: 448m
+    networks: [lab-net]
+    restart: unless-stopped
+
+  # ---------------- 可选运维组件（不随默认 up 拉起） ----------------
+  sentinel-dashboard:
+    image: sentinel-dashboard:1.8.6
+    container_name: lab-sentinel-dashboard
+    profiles: ["ops"]
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:8858:8858"             # 仅回环（rev-sec R1）
+    depends_on:
+      nacos:
+        condition: service_healthy
+    mem_limit: 256m
+    networks: [lab-net]
+    restart: unless-stopped

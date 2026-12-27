@@ -1,0 +1,15 @@
+# 网关切片测试配置（离线）：Nacos/Sentinel 全关，JWT 用仅测试密钥（非生产凭据）
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+    sentinel:
+      enabled: false
+
+lab:
+  security:
+    jwt:
+      secret: unit-test-secret-0123456789abcdef-UNIT-TEST-ONLY

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  common-web：Result 统一响应 / ErrorCodeRegistry（49 条）/ GlobalExceptionHandler /
+  traceId Filter / 分页工具。03 §3 权威实现。
+
+  关键兼容性（M0-1）：gateway 是 Reactive WebFlux，业务服务是 Servlet MVC。
+  因此 spring-boot-starter-web / jakarta.servlet-api 一律 optional：
+  gateway 依赖本模块复用 Result/ErrorCode/BizException/PageVO 时绝不引入 Tomcat/Servlet；
+  Servlet 专属类（TraceIdFilter/GlobalExceptionHandler）仅经
+  ServletWebCommonAutoConfiguration（@ConditionalOnWebApplication(type=SERVLET)）装配。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.interviewlab</groupId>
+        <artifactId>interview-lab-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>common-web</artifactId>
+    <name>common-web</name>
+    <description>统一响应 envelope、错误码注册表、全局异常处理、traceId、分页</description>
+
+    <dependencies>
+        <!-- Servlet MVC 栈：optional，绝不透传给 gateway（WebFlux） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- Bean Validation：optional，业务服务自行引入 starter-validation -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

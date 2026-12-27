@@ -1,0 +1,2 @@
+com.interviewlab.common.security.JwtAutoConfiguration
+com.interviewlab.common.security.SecurityServletAutoConfiguration

@@ -1,0 +1,21 @@
+# svc-user 切片测试配置（离线，test profile）：Nacos 全关、DB/Redis 自动装配排除，
+# JWT 用仅测试密钥（非生产凭据，随仓库入库不违 03 §7 红线）。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - com.interviewlab.common.redis.RedisCommonAutoConfiguration
+
+lab:
+  security:
+    jwt:
+      secret: unit-test-secret-0123456789abcdef-UNIT-TEST-ONLY

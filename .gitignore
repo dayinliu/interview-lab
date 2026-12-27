@@ -1,0 +1,33 @@
+# ============ 凭据与敏感信息（红线：严禁入库） ============
+.env
+.env.*
+deploy/.env
+*.env
+.secrets*
+**/credentials*
+*credentials*
+# DataInit 首次初始化生成的管理员初始密码文件（凭据红线：不入库）
+admin-initial-password.txt
+# ============ 依赖与构建产物 ============
+node_modules/
+target/
+dist/
+backend/target/
+dist-package/
+# 部署产物压缩包（含 jar/前端产物，体积大，不入库）
+# ============ 任务档案（含服务器 IP，不进公开仓库，仅本地留存） ============
+tasks/
+# ============ IDE / 日志 ============
+.idea/
+.vscode/
+*.iml
+logs/
+*.log
+.DS_Store
+Thumbs.db
+
+!deploy/.env.example
+*.pem
+*.p12
+*.key
+perf/results/

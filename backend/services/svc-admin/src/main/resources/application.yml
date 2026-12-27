@@ -1,0 +1,58 @@
+# svc-admin（admin-service）:8106（02 §2/§3，项目规范）
+# 凭据红线（03 §7）：DB 一律环境变量注入，仓库内零真实值。
+server:
+  port: 8106
+
+spring:
+  application:
+    name: svc-admin
+  config:
+    # Nacos 配置中心可选启用：optional: 前缀保证离线启动不阻断（02 §5，
+    # 本地默认用 jar 内本文件；namespace 空 = public，Nacos standalone 唯一默认 ns）
+    import:
+      - optional:nacos:common.yaml?group=INTERVIEW_LAB_GROUP      # 公共配置（rev-arch R1：与 gateway 变量名/分组统一）
+      - optional:nacos:${spring.application.name}.yaml?group=INTERVIEW_LAB_GROUP
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${NACOS_DISCOVERY_ENABLED:true}   # 离线开发置 false
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:}             # 勿硬写 dev：standalone 默认仅 public（空）
+        group: INTERVIEW_LAB_GROUP
+      config:
+        enabled: ${NACOS_CONFIG_ENABLED:false}     # 与 gateway 一致：本地默认关
+        server-addr: ${NACOS_ADDR:localhost:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: INTERVIEW_LAB_GROUP
+  datasource:
+    # 宿主机直连默认 localhost:3307（compose 内经 DB_HOST/DB_PORT 注入容器内 3306）
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/lab_ops?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      # db5 = svc-admin 分区（驾驶舱聚合缓存，02 §9；禁止跨 db 写）
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus   # prometheus 仅留口子（02 §12，本地不部署）
+  endpoint:
+    health:
+      # rev-sec R1：不泄露 DB/Redis/磁盘内部详情；{"status":"UP"} 已满足 compose healthcheck 与冒烟
+      show-details: never
+
+logging:
+  pattern:
+    # JSON 行日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
+    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载
+    console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","msg":"%msg"}%n'
+  level:
+    root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志

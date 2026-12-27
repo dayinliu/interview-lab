@@ -1,0 +1,16 @@
+# svc-exam 切片测试配置（离线，test profile）：Nacos 全关、DB/Redis 自动装配排除，
+# 无任何外部依赖跑通上下文（JWT 装配已在启动类按 02 §4 排除）。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+      - com.interviewlab.common.redis.RedisCommonAutoConfiguration

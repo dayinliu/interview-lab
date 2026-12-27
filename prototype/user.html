@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>用户端原型 · Interview Lab</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<script>
+  (function(){var t=null;try{t=localStorage.getItem('lab-theme');}catch(e){}
+    if(!t)t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+    document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  /* ---------- 工作台 ---------- */
+  .wb-hero { display:grid; grid-template-columns: 1.6fr 1fr; gap: var(--lab-space-5); }
+  .wb-continue { padding: var(--lab-space-6); display:flex; flex-direction:column; gap: var(--lab-space-4);
+    background: linear-gradient(135deg, var(--lab-brand) 0%, var(--lab-brand-hover) 100%); border:0; color: var(--lab-on-brand); }
+  [data-theme="dark"] .wb-continue { background: linear-gradient(135deg,var(--lab-brand-weak),var(--lab-bg-subtle)); color: var(--lab-text-1); }
+  .wb-continue .ct { font-size: var(--lab-fs-2); opacity:.85; }
+  .wb-continue h2 { font-size: var(--lab-fs-6); line-height:var(--lab-lh-tight); }
+  .wb-continue .p { opacity:.9; font-size:var(--lab-fs-2); }
+  .wb-continue .btn { align-self:flex-start; }
+  .wb-continue .progress { background: var(--lab-brand-weak); }
+  .wb-stats { display:grid; grid-template-columns: repeat(4, 1fr); gap: var(--lab-space-5); margin-top: var(--lab-space-5); }
+  .stat-tile { padding: var(--lab-space-5); }
+  .stat-tile .lb { color: var(--lab-text-3); font-size: var(--lab-fs-2); margin-bottom: var(--lab-space-2); }
+  .stat-tile .sub { color: var(--lab-text-3); font-size: var(--lab-fs-1); margin-top: var(--lab-space-2); }
+  .wb-grid3 { grid-template-columns: repeat(3, 1fr); margin-top: var(--lab-space-5); }
+  .mini-item { display:flex; align-items:center; gap:var(--lab-space-3); padding:9px 0; border-bottom:1px solid var(--lab-border-2); font-size:var(--lab-fs-3); }
+  .mini-item:last-child { border:0; }
+  .q-ico { width:30px; height:30px; border-radius:var(--lab-radius-sm); background:var(--lab-bg-subtle); display:grid; place-items:center; font-size:14px; flex-shrink:0; }
+
+  /* ---------- 题库中心 ---------- */
+  .bank-layout { display:grid; grid-template-columns: 264px minmax(0,1fr); gap: var(--lab-space-5); align-items:start; }
+  .filter-panel { position:sticky; top:76px; max-height:calc(100vh - 96px); overflow-y:auto; }
+  .fgrp { padding: var(--lab-space-4); border-bottom: 1px solid var(--lab-border-2); }
+  .fgrp:last-child { border:0; }
+  .fgrp .ft { font-size:var(--lab-fs-2); color:var(--lab-text-3); margin-bottom:var(--lab-space-2); }
+  .fitem { display:flex; justify-content:space-between; gap:8px; padding:5px 8px; border-radius:var(--lab-radius-sm); cursor:pointer; font-size:var(--lab-fs-3); }
+  .fitem:hover { background:var(--lab-bg-subtle); }
+  .fitem.active { background:var(--lab-brand-weak); color:var(--lab-brand); font-weight:600; }
+  .fitem .n { color:var(--lab-text-4); font-size:var(--lab-fs-2); font-variant-numeric:tabular-nums; }
+  .fitem.active .n { color:var(--lab-brand); }
+  .pos-tabs { display:flex; gap:var(--lab-space-2); padding:var(--lab-space-4); border-bottom:1px solid var(--lab-border-2); }
+  .pos-tab { flex:1; text-align:center; padding:8px 4px; border-radius:var(--lab-radius-sm); font-size:var(--lab-fs-2); cursor:pointer; border:1px solid var(--lab-border-2); color:var(--lab-text-2); white-space:nowrap; }
+  .pos-tab.active { border-color:var(--lab-brand); color:var(--lab-brand); background:var(--lab-brand-weak); font-weight:600; }
+  .pos-tab.locked { color:var(--lab-text-4); }
+  .qcard { padding: var(--lab-space-4) var(--lab-space-5); }
+  .qcard + .qcard { margin-top: var(--lab-space-3); }
+  .qcard:hover { border-color: var(--lab-brand); cursor:pointer; box-shadow: var(--lab-shadow-md); }
+  .qtitle { font-size:var(--lab-fs-4); font-weight:600; margin-bottom:var(--lab-space-2); }
+  .qmeta { display:flex; align-items:center; gap:var(--lab-space-2); flex-wrap:wrap; font-size:var(--lab-fs-2); color:var(--lab-text-3); }
+  .diff { font-weight:600; } .diff.d1{color:var(--lab-success)} .diff.d2{color:var(--lab-frequency-mid)} .diff.d3{color:var(--lab-danger)}
+  .pager { display:flex; gap:var(--lab-space-2); justify-content:center; align-items:center; margin-top:var(--lab-space-5); flex-wrap:wrap; }
+  .filter-toggle { display:none; }
+  .locked { color:var(--lab-text-4); cursor:not-allowed; }
+
+  /* ---------- 题目详情三栏 ---------- */
+  .detail-layout { display:grid; grid-template-columns: 200px minmax(0,1fr) 320px; gap: var(--lab-space-5); align-items:start; }
+  .toc { position:sticky; top:76px; }
+  .toc a { display:block; padding:6px 10px; border-radius:var(--lab-radius-sm); color:var(--lab-text-2); font-size:var(--lab-fs-2); border-left:2px solid transparent; cursor:pointer; }
+  .toc a:hover, .toc a.active { background:var(--lab-bg-subtle); color:var(--lab-brand); border-left-color:var(--lab-brand); }
+  .toc a.toc-locked { color:var(--lab-text-4); }
+  .dim-sec { padding: var(--lab-space-5) var(--lab-space-6); }
+  .dim-sec + .dim-sec { border-top:1px solid var(--lab-border-2); }
+  .dim-tag { display:inline-block; font-size:var(--lab-fs-1); color:var(--lab-brand); background:var(--lab-brand-weak); border-radius:var(--lab-radius-full); padding:2px 10px; margin-bottom:var(--lab-space-3); }
+  .dim-sec p { color:var(--lab-text-2); margin-bottom:var(--lab-space-2); }
+  .code-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .code-lang { font-size:var(--lab-fs-1); color:var(--lab-text-3); font-family:var(--lab-font-mono); }
+  .codeblk { background:var(--lab-bg-sunken); border:1px solid var(--lab-border-2); border-radius:var(--lab-radius-md); padding:var(--lab-space-4); font-size:13px; line-height:1.6; overflow-x:auto; white-space:pre; }
+  .qa-chip { display:inline-flex; gap:6px; align-items:center; font-size:var(--lab-fs-2); color:var(--lab-text-2); border:1px solid var(--lab-border-2); border-radius:var(--lab-radius-sm); padding:4px 10px; margin:0 var(--lab-space-2) var(--lab-space-2) 0; }
+  .rel-chip { cursor:pointer; }
+  .rel-chip:hover { border-color:var(--lab-brand); color:var(--lab-brand); }
+  .side-block { padding:var(--lab-space-5); }
+  .side-block + .side-block { margin-top:var(--lab-space-4); }
+  .act-row { display:grid; grid-template-columns:repeat(4,1fr); gap:var(--lab-space-2); }
+  .act-btn { text-align:center; padding:10px 4px; border-radius:var(--lab-radius-sm); border:1px solid var(--lab-border-2); cursor:pointer; font-size:var(--lab-fs-1); color:var(--lab-text-2); }
+  .act-btn:hover { border-color:var(--lab-brand); color:var(--lab-brand); }
+  .act-btn.on { background:var(--lab-brand-weak); border-color:transparent; color:var(--lab-brand); font-weight:600; }
+  .note-area { width:100%; min-height:110px; resize:vertical; }
+  .lock-wrap { padding:var(--lab-space-7) var(--lab-space-6); position:relative; }
+  .ph { height:14px; border-radius:4px; background:var(--lab-bg-subtle); margin-bottom:var(--lab-space-3); }
+  .gate { margin-top:var(--lab-space-5); padding:var(--lab-space-6); text-align:center; }
+
+  /* ---------- 刷题 / 复习 ---------- */
+  .drill-wrap { max-width:860px; margin:0 auto; }
+  .drill-card { padding:var(--lab-space-7); }
+  .grade-btns { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--lab-space-3); margin-top:var(--lab-space-5); }
+  .grade-btn { padding:14px 8px; border-radius:var(--lab-radius-md); border:1px solid var(--lab-border-2); text-align:center; cursor:pointer; }
+  .grade-btn:hover { border-color:var(--lab-brand); }
+  .grade-btn .g1 { font-weight:600; } .grade-btn .g2 { font-size:var(--lab-fs-1); color:var(--lab-text-3); }
+  .grade-btn.g0:hover { border-color:var(--lab-danger); } .grade-btn.g2:hover { border-color:var(--lab-success); }
+
+  /* ---------- 模拟考试 ---------- */
+  .paper-card { padding:var(--lab-space-5); }
+  .exam-running { display:grid; grid-template-columns: minmax(0,1fr) 240px; gap:var(--lab-space-5); align-items:start; }
+  .timer { font-family:var(--lab-font-mono); font-size:var(--lab-fs-5); font-weight:700; color:var(--lab-brand); font-variant-numeric:tabular-nums; }
+  .ans-card { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .ans-cell { text-align:center; padding:7px 0; border-radius:var(--lab-radius-sm); border:1px solid var(--lab-border-2); font-size:var(--lab-fs-2); cursor:pointer; }
+  .ans-cell.done { background:var(--lab-brand-weak); border-color:transparent; color:var(--lab-brand); font-weight:600; }
+  .ans-cell.cur { border-color:var(--lab-brand); box-shadow:0 0 0 2px var(--lab-brand-weak); }
+  .rep-bars .rb { margin-bottom:var(--lab-space-3); }
+  .rep-bars .rb .lb { display:flex; justify-content:space-between; font-size:var(--lab-fs-2); margin-bottom:4px; }
+
+  /* ---------- 路线 ---------- */
+  .route-grid { grid-template-columns: repeat(auto-fill, minmax(340px,1fr)); }
+  .route-card { padding:var(--lab-space-5); cursor:pointer; }
+  .route-card:hover { border-color:var(--lab-brand); }
+  .route-card.sel { border-color:var(--lab-brand); box-shadow:0 0 0 2px var(--lab-brand-weak); }
+  .stage-item { display:flex; align-items:flex-start; gap:var(--lab-space-3); padding:12px var(--lab-space-5); border-bottom:1px solid var(--lab-border-2); }
+  .stage-item:last-child { border:0; }
+  .ck { width:18px; height:18px; border-radius:4px; border:1.5px solid var(--lab-border-1); flex-shrink:0; cursor:pointer; display:grid; place-items:center; }
+  .ck.on { background:var(--lab-success); border-color:var(--lab-success); color:var(--lab-on-brand); font-size:12px; }
+  .lv1 { background:var(--lab-success-weak); color:var(--lab-success);} .lv2 { background:var(--lab-warning-weak); color:var(--lab-warning);} .lv3 { background:var(--lab-danger-weak); color:var(--lab-danger);}
+  .pl-row { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px dashed var(--lab-border-2); cursor:pointer; }
+  .pl-row:last-child { border:0; }
+
+  /* ---------- 学习中心 ---------- */
+  .tabs { display:flex; gap:var(--lab-space-2); border-bottom:1px solid var(--lab-border-2); margin-bottom:var(--lab-space-5); flex-wrap:wrap; }
+  .tab-btn { padding:10px 18px; cursor:pointer; color:var(--lab-text-2); font-size:var(--lab-fs-3); border:none; border-bottom:2px solid transparent; margin-bottom:-1px; background:transparent; font-family:inherit; }
+  .tab-btn:hover { color:var(--lab-text-1); }
+  .tab-btn.active { color:var(--lab-brand); border-bottom-color:var(--lab-brand); font-weight:600; }
+  .ana-grid { grid-template-columns: 1.4fr 1fr; }
+  .hm-grid { display:grid; grid-template-columns: repeat(15, 1fr); gap:3px; }
+  .hm-cell { aspect-ratio:1; border-radius:3px; background:var(--lab-bg-subtle); cursor:pointer; }
+  .hm-month { font-size:var(--lab-fs-1); color:var(--lab-text-3); }
+  .hm-legend { display:flex; align-items:center; gap:6px; margin-top:var(--lab-space-3); }
+  .hm-legend .sw { width:12px; height:12px; border-radius:3px; display:inline-block; }
+
+  /* ---------- AI ---------- */
+  .ai-layout { display:grid; grid-template-columns: 280px minmax(0,1fr); gap:var(--lab-space-5); height:calc(100vh - 190px); min-height:480px; }
+  .ai-sessions { overflow-y:auto; }
+  .sess-item { padding:12px var(--lab-space-4); border-bottom:1px solid var(--lab-border-2); cursor:pointer; font-size:var(--lab-fs-2); }
+  .sess-item:hover, .sess-item.active { background:var(--lab-bg-subtle); }
+  .chat { display:flex; flex-direction:column; }
+  .chat-body { flex:1; overflow-y:auto; padding:var(--lab-space-5); display:flex; flex-direction:column; gap:var(--lab-space-4); }
+  .bubble { max-width:78%; padding:12px 16px; border-radius:var(--lab-radius-md); font-size:var(--lab-fs-3); line-height:var(--lab-lh-base); white-space:pre-wrap; }
+  .bubble.user { align-self:flex-end; background:var(--lab-brand); color:var(--lab-on-brand); }
+  .bubble.ai { align-self:flex-start; background:var(--lab-bg-card); border:1px solid var(--lab-border-2); }
+  .bubble.ai .src { margin-top:var(--lab-space-2); font-size:var(--lab-fs-1); color:var(--lab-text-3); border-top:1px dashed var(--lab-border-2); padding-top:var(--lab-space-2); }
+  .chat-input { border-top:1px solid var(--lab-border-2); padding:var(--lab-space-4); display:flex; gap:var(--lab-space-3); }
+  .caret::after { content:'▍'; animation:blink 1s steps(1) infinite; color:var(--lab-brand); }
+  @keyframes blink { 50% { opacity:0; } }
+  .quota-chip { font-variant-numeric:tabular-nums; }
+
+  /* ---------- 登录 / 注册 / 微信扫码（U1 U2） ---------- */
+  .auth-tabs { display:flex; gap:4px; margin-bottom:var(--lab-space-4); }
+  .auth-tab { flex:1; text-align:center; padding:8px 4px; border:1px solid var(--lab-border-2); border-radius:var(--lab-radius-sm); cursor:pointer; font-size:var(--lab-fs-2); color:var(--lab-text-2); background:transparent; font-family:inherit; }
+  .auth-tab.active { background:var(--lab-brand-weak); border-color:transparent; color:var(--lab-brand); font-weight:600; }
+  .auth-tab.hide-me { display:none !important; }
+  .qr { width:168px; height:168px; margin:0 auto; border:1px solid var(--lab-border-1); border-radius:var(--lab-radius-md); display:grid; grid-template-columns:repeat(10,1fr); gap:2px; padding:10px; background:var(--lab-bg-card); }
+  .qr i { background:var(--lab-text-1); border-radius:1px; }
+  .qr i.off { background:transparent; }
+  .user-chip { cursor:pointer; }
+
+  /* ---------- 移动端导航抽屉 ---------- */
+  .mnav { display:none; position:fixed; top:56px; left:0; right:0; z-index:var(--lab-z-drawer); background:var(--lab-bg-card); border-bottom:1px solid var(--lab-border-2); box-shadow:var(--lab-shadow-lg); padding:var(--lab-space-3) var(--lab-space-4); }
+  .mnav.open { display:block; }
+  .mnav a { display:block; padding:10px 12px; border-radius:var(--lab-radius-sm); color:var(--lab-text-2); }
+  .mnav a.active { background:var(--lab-brand-weak); color:var(--lab-brand); font-weight:600; }
+
+  /* ---------- 响应式（03 §6.5：lg fluid / xl 加宽 / xxl 三栏 280·1fr·360 / xs 单列） ---------- */
+  @media (min-width: 1440px) { .bank-layout { grid-template-columns: 300px minmax(0,1fr); } }
+  @media (min-width: 1920px) { .detail-layout { grid-template-columns: 280px minmax(0,1fr) 360px; } .wb-grid3 { grid-template-columns:repeat(3,1fr); } .hm-grid { grid-template-columns:repeat(18,1fr); } }
+  @media (max-width: 1365px) {
+    .detail-layout { grid-template-columns: 1fr; }
+    .toc { position:static; display:flex; gap:var(--lab-space-2); overflow-x:auto; padding-bottom:var(--lab-space-2); }
+    .toc a { border-left:0; border-bottom:2px solid transparent; white-space:nowrap; } .toc a.active { border-bottom-color:var(--lab-brand); }
+    .wb-hero, .wb-grid3, .ana-grid { grid-template-columns:1fr; } .wb-stats { grid-template-columns:repeat(2,1fr); }
+    .exam-running { grid-template-columns:1fr; }
+    .nav-links a { padding:6px 8px; }
+  }
+  @media (max-width: 1023px) {
+    .bank-layout { grid-template-columns:1fr; }
+    .filter-panel { position:fixed; inset:56px 0 auto 0; z-index:var(--lab-z-drawer); max-height:none; transform:translateY(-110%); transition:transform .2s; box-shadow:var(--lab-shadow-lg); border-radius:0 0 var(--lab-radius-lg) var(--lab-radius-lg); }
+    .filter-panel.open { transform:translateY(0); }
+    .filter-toggle { display:inline-flex; }
+  }
+  @media (max-width: 767px) {
+    .ai-layout { grid-template-columns:1fr; height:auto; } .ai-sessions { max-height:180px; }
+    .chat-body { height:380px; }
+    .wb-stats { grid-template-columns:repeat(2,1fr); }
+    .bubble { max-width:92%; }
+    .hm-grid { grid-template-columns:repeat(10,1fr); }
+    .grade-btns { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ 顶栏 ============ -->
+<div class="topbar"><div class="container topbar-inner">
+  <button class="btn btn-sm btn-ghost menu-toggle" onclick="toggleMnav()">☰</button>
+  <a class="brand" href="index.html"><span class="logo">面</span> Interview Lab <span class="tag tag-brand">演示</span></a>
+  <nav class="nav-links" id="nav">
+    <a data-r="workbench" href="#/workbench">工作台</a>
+    <a data-r="bank" href="#/bank">题库中心</a>
+    <a data-r="drill" href="#/drill">随机刷题</a>
+    <a data-r="review" href="#/review">今日复习</a>
+    <a data-r="exam" href="#/exam">模拟考试</a>
+    <a data-r="routes" href="#/routes">学习路线</a>
+    <a data-r="learn" href="#/learn">学习中心</a>
+    <a data-r="ai" href="#/ai">AI 助教</a>
+    <a data-r="interview" href="#/interview">模拟面试</a>
+  </nav>
+  <div class="row">
+    <span class="tag tag-warning quota-chip" id="quotaChip" title="今日 AI 助教配额">AI --/--</span>
+    <button class="btn btn-sm btn-ghost theme-btn" onclick="toggleTheme()" title="深色模式">🌗</button>
+    <div class="row user-chip" id="userChip" style="gap:8px" onclick="openAuth(S.user?'me':'login')" title="登录 / 注册 / 个人"></div>
+  </div>
+</div></div>
+<nav class="mnav" id="mnav">
+  <a data-r="workbench" href="#/workbench">🏠 工作台</a>
+  <a data-r="bank" href="#/bank">📚 题库中心</a>
+  <a data-r="drill" href="#/drill">🎲 随机刷题</a>
+  <a data-r="review" href="#/review">⟳ 今日复习</a>
+  <a data-r="exam" href="#/exam">📝 模拟考试</a>
+  <a data-r="routes" href="#/routes">🧭 学习路线</a>
+  <a data-r="learn" href="#/learn">📊 学习中心</a>
+  <a data-r="ai" href="#/ai">🤖 AI 助教</a>
+  <a data-r="interview" href="#/interview">🎤 模拟面试</a>
+</nav>
+
+<!-- ============ 视图容器 ============ -->
+<div class="container" style="padding-top:var(--lab-space-6);padding-bottom:80px">
+
+  <!-- 工作台 -->
+  <section class="view" id="v-workbench">
+    <div class="wb-hero">
+      <div class="card wb-continue" id="wbContinue"></div>
+      <div class="card card-pad">
+        <div class="row-between" style="margin-bottom:var(--lab-space-4)">
+          <h3 style="font-size:var(--lab-fs-4)">今日复习队列</h3>
+          <button class="btn btn-sm btn-weak" onclick="go('review')">去复习</button>
+        </div>
+        <div class="stat-num" style="color:var(--lab-warning)"><span id="wbReviewN">0</span> <span style="font-size:var(--lab-fs-3);font-weight:400;color:var(--lab-text-3)">题到期</span></div>
+        <p class="muted small" id="wbReviewSub" style="margin-top:var(--lab-space-2)"></p>
+        <div class="row" style="margin-top:var(--lab-space-4);gap:8px;flex-wrap:wrap">
+          <span class="tag">线程池</span><span class="tag">JMM</span><span class="tag">MySQL 索引</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-stats">
+      <div class="card stat-tile"><div class="lb">已学题目</div><div class="stat-num" id="wbLearned">0</div><div class="sub" id="wbMastered">目标 500 · 演示集 34</div></div>
+      <div class="card stat-tile"><div class="lb">连续学习</div><div class="stat-num">14 <span style="font-size:var(--lab-fs-4)">天</span></div><div class="sub">🔥 历史最佳 21 天</div></div>
+      <div class="card stat-tile"><div class="lb">错题本</div><div class="stat-num" style="color:var(--lab-danger)" id="wbWrong">0</div><div class="sub">待攻克 · 学习中心可移出</div></div>
+      <div class="card stat-tile"><div class="lb">收藏夹</div><div class="stat-num" id="wbFav">0</div><div class="sub">查看全部收藏</div></div>
+    </div>
+
+    <div class="grid wb-grid3">
+      <div class="card">
+        <div class="card-hd"><h3>薄弱分类 TOP3</h3><a class="small" href="#/learn" data-r="learn">查看全部</a></div>
+        <div style="padding:var(--lab-space-4) var(--lab-space-6)">
+          <div class="mini-item"><span class="tag tag-danger">48%</span><span class="flex1">GC 算法与收集器</span><span class="muted small">23/48 题</span></div>
+          <div class="mini-item"><span class="tag tag-warning">56%</span><span class="flex1">事务与锁</span><span class="muted small">31/55 题</span></div>
+          <div class="mini-item"><span class="tag tag-warning">61%</span><span class="flex1">AQS 与 CAS</span><span class="muted small">18/30 题</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>我的学习路线</h3><a class="small" href="#/routes">管理</a></div>
+        <div style="padding:var(--lab-space-4) var(--lab-space-6)">
+          <div class="mini-item"><span class="flex1 truncate">Java 后端校招冲刺路线</span><div class="progress success" style="width:90px"><i style="width:50%"></i></div><span class="muted small">50%</span></div>
+          <div class="mini-item"><span class="flex1 truncate">并发专项突破</span><div class="progress" style="width:90px"><i style="width:67%"></i></div><span class="muted small">67%</span></div>
+          <div class="mini-item"><span class="flex1 truncate">前端面试精选</span><div class="progress warning" style="width:90px"><i style="width:0%"></i></div><span class="muted small">0%</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><h3>最近收藏</h3><a class="small" href="#/learn" onclick="setTimeout(function(){setLearnTab('fav')},80)">全部</a></div>
+        <div style="padding:var(--lab-space-4) var(--lab-space-6)" id="wbFavs"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:var(--lab-space-5)">
+      <div class="card-hd"><h3>学习热力</h3><span class="sub">近 45 天 · 连续 14 天</span></div>
+      <div style="padding:var(--lab-space-4) var(--lab-space-6)"><div class="hm-grid" id="hm-mini"></div></div>
+    </div>
+  </section>
+
+  <!-- 题库中心 -->
+  <section class="view" id="v-bank" style="display:none">
+    <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:12px">
+      <div class="row wrap"><h2 style="font-size:var(--lab-fs-6)">题库中心</h2><span class="tag">目标题量 · Java 500 / 前端 300</span></div>
+      <div class="row flex1" style="max-width:420px">
+        <input class="input flex1" placeholder="搜索标题 / 标签 / 知识点（实时过滤）…" id="bankQ" oninput="bankKw(this.value)">
+        <button class="btn filter-toggle" onclick="document.getElementById('fp').classList.toggle('open')">筛选</button>
+      </div>
+    </div>
+    <div class="bank-layout">
+      <aside class="card filter-panel" id="fp">
+        <div class="pos-tabs" id="bankTabs"></div>
+        <div id="bankPanel"></div>
+      </aside>
+      <div class="flex1">
+        <div class="row-between wrap" style="margin-bottom:var(--lab-space-3);gap:8px">
+          <span class="muted small" id="bankCount"></span>
+          <span class="row small muted">排序 <span class="tag" style="cursor:pointer" onclick="setSort('hot')">热度</span><span class="tag" style="cursor:pointer" onclick="setSort('diff')">难度</span><span class="tag" style="cursor:pointer" onclick="setSort('freq')">频度</span></span>
+        </div>
+        <div id="bankList"></div>
+        <div class="pager" id="bankPager"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 题目详情（三栏） -->
+  <section class="view" id="v-detail" style="display:none">
+    <div class="row-between" style="margin-bottom:var(--lab-space-4)">
+      <a href="#/bank" class="small">← 返回题库</a>
+      <div class="row">
+        <button class="btn btn-sm" onclick="detailNav(-1)">← 上一题</button>
+        <button class="btn btn-sm" onclick="detailNav(1)">下一题 →</button>
+      </div>
+    </div>
+    <div class="detail-layout">
+      <nav class="toc" id="detailToc"></nav>
+      <div class="flex1 card">
+        <div style="padding:var(--lab-space-6) var(--lab-space-6) var(--lab-space-4)" id="detailHead"></div>
+        <div id="detailBody"></div>
+      </div>
+      <aside id="detailSide"></aside>
+    </div>
+  </section>
+
+  <!-- 随机刷题 -->
+  <section class="view" id="v-drill" style="display:none">
+    <div class="drill-wrap">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <div class="row wrap"><h2 style="font-size:var(--lab-fs-6)">随机刷题</h2><span id="drillPos" class="row wrap" style="gap:6px"></span></div>
+        <span class="muted small" id="drillProg"></span>
+      </div>
+      <div class="card drill-card" id="drillBody"></div>
+      <div class="row-between" style="margin-top:var(--lab-space-4)">
+        <button class="btn btn-sm" onclick="drillNav(-1)">← 上一题</button>
+        <button class="btn btn-sm btn-primary" onclick="drillNav(1)">下一题 →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 今日复习（SRS） -->
+  <section class="view" id="v-review" style="display:none">
+    <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px" id="reviewHead"></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)">
+      <div id="reviewBody"></div>
+      <div class="card">
+        <div class="card-hd"><h3>复习队列</h3><span class="sub">按到期时间</span></div>
+        <div style="padding:var(--lab-space-3) var(--lab-space-4)" id="reviewQueue"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 模拟考试 -->
+  <section class="view" id="v-exam" style="display:none">
+    <div id="ex-list">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">模拟考试</h2>
+        <span class="muted small">问答题自评制：不会 0 分 / 模糊 60% / 掌握 100%（01 §5）</span>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
+        <div class="card paper-card">
+          <div class="row-between"><h3>Java 综合摸底卷 A</h3><span class="tag tag-brand">官方</span></div>
+          <p class="muted small" style="margin:var(--lab-space-2) 0">6 题 · 45 分钟 · 中等为主</p>
+          <div class="row-between"><span class="muted small">快照组卷 · 断线可续</span><button class="btn btn-primary btn-sm" onclick="startExam('ea')">开始考试</button></div>
+        </div>
+        <div class="card paper-card">
+          <div class="row-between"><h3>并发专项冲刺卷</h3><span class="tag">高频优先</span></div>
+          <p class="muted small" style="margin:var(--lab-space-2) 0">4 题 · 30 分钟 · 困难为主</p>
+          <div class="row-between"><span class="muted small">RANDOM 模式</span><button class="btn btn-primary btn-sm" onclick="startExam('eb')">开始考试</button></div>
+        </div>
+        <div class="card paper-card">
+          <div class="row-between"><h3>前端精选摸底卷</h3><span class="tag">前端岗位</span></div>
+          <p class="muted small" style="margin:var(--lab-space-2) 0">6 题 · 45 分钟 · 综合基础</p>
+          <div class="row-between"><span class="muted small">RANDOM 模式</span><button class="btn btn-primary btn-sm" onclick="startExam('ec')">开始考试</button></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:var(--lab-space-5)">
+        <div class="card-hd"><h3>历史成绩</h3><span class="sub">最近 6 次</span></div>
+        <div class="tbl-scroll"><table class="tbl">
+          <tr><th>试卷</th><th>得分</th><th>题数</th><th>用时</th><th>状态</th><th>时间</th></tr>
+          <tbody id="exHist"></tbody>
+        </table></div>
+      </div>
+    </div>
+    <div id="ex-run" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <div class="row wrap" id="exTitle"></div>
+        <div class="row"><span class="timer" id="exTimer">--:--</span><button class="btn btn-primary btn-sm" onclick="submitExam(false)">交卷自评</button></div>
+      </div>
+      <div class="exam-running">
+        <div>
+          <div class="card" style="padding:var(--lab-space-6)" id="exQ"></div>
+          <div class="row-between" style="margin-top:var(--lab-space-4)">
+            <button class="btn btn-sm" onclick="examPrev()">← 上一题</button>
+            <button class="btn btn-sm btn-primary" onclick="examNext()">下一题 →</button>
+          </div>
+        </div>
+        <aside class="card card-pad">
+          <h3 class="small" style="margin-bottom:var(--lab-space-3)">答题卡</h3>
+          <div class="ans-card" id="exCard"></div>
+          <p class="muted small" style="margin-top:var(--lab-space-3)">点击格子跳题 · 蓝色=已作答 · 描边=当前题</p>
+        </aside>
+      </div>
+    </div>
+    <div id="ex-grade" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-5)">自评交卷</h2>
+        <span class="muted small">对照参考速答逐题自评 · 全部评完自动生成报告</span>
+      </div>
+      <div id="gradeBody"></div>
+    </div>
+    <div id="ex-report" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">考试报告 · <span id="repName"></span></h2>
+        <button class="btn btn-sm" onclick="backExamList()">返回列表</button>
+      </div>
+      <div class="grid" style="grid-template-columns:280px minmax(0,1fr)">
+        <div class="card card-pad" style="display:grid;place-items:center">
+          <div id="exRing"></div>
+          <p class="muted small" style="margin-top:var(--lab-space-3)">自评加权百分制</p>
+        </div>
+        <div>
+          <div class="card card-pad rep-bars">
+            <h3 class="small" style="margin-bottom:var(--lab-space-4)">分类掌握率（本卷实际自评）</h3>
+            <div id="exCatBars"></div>
+          </div>
+          <div class="card" style="margin-top:var(--lab-space-4)">
+            <div class="card-hd"><h3>逐题回顾</h3><span class="sub">点击进详情补评</span></div>
+            <div style="padding:var(--lab-space-3) var(--lab-space-5)" id="exReview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 学习路线与专题题单 -->
+  <section class="view" id="v-routes" style="display:none">
+    <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+      <h2 style="font-size:var(--lab-fs-6)">学习路线与专题题单</h2>
+      <span class="tag">官方出品 · 进度按 stage 打勾</span>
+    </div>
+    <div class="grid route-grid" style="margin-bottom:var(--lab-space-6)" id="routeCards"></div>
+    <div class="card" style="margin-bottom:var(--lab-space-6)" id="routeDetail"></div>
+    <div class="card">
+      <div class="card-hd"><h3>🔥 专题题单</h3><span class="sub">按知识点 / 企业 / 场景组织 · 勾选联动学习状态</span></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));padding:var(--lab-space-5)" id="plCards"></div>
+    </div>
+  </section>
+
+  <!-- 学习中心（数据 / 收藏 / 错题 / 笔记） -->
+  <section class="view" id="v-learn" style="display:none">
+    <div class="tabs">
+      <button class="tab-btn" id="lt-data" onclick="setLearnTab('data')">📊 学习数据</button>
+      <button class="tab-btn" id="lt-fav" onclick="setLearnTab('fav')">⭐ 收藏夹</button>
+      <button class="tab-btn" id="lt-wrong" onclick="setLearnTab('wrong')">❌ 错题本</button>
+      <button class="tab-btn" id="lt-note" onclick="setLearnTab('note')">✎ 我的笔记</button>
+    </div>
+
+    <div id="lp-data">
+      <div class="wb-stats" style="margin-top:0;margin-bottom:var(--lab-space-5)">
+        <div class="card stat-tile"><div class="lb">已学题目</div><div class="stat-num" id="laLearn">0</div><div class="sub">演示集 34 题</div></div>
+        <div class="card stat-tile"><div class="lb">已掌握</div><div class="stat-num" id="laMaster">0</div><div class="sub">来自错题移出 / 复习评分</div></div>
+        <div class="card stat-tile"><div class="lb">未解错题</div><div class="stat-num" id="laWrong">0</div><div class="sub">🔥 连续学习 14 天 · 最佳 21 天</div></div>
+        <div class="card stat-tile"><div class="lb">AI 提问</div><div class="stat-num" id="laAi">0</div><div class="sub">今日已用 · 含面试 2 场</div></div>
+      </div>
+      <div class="grid ana-grid">
+        <div>
+          <div class="card">
+            <div class="card-hd"><h3>学习量趋势</h3><span class="sub">近 30 天 · 新学 / 复习</span></div>
+            <div style="padding:var(--lab-space-4) var(--lab-space-5)"><div id="trend"></div></div>
+          </div>
+          <div class="card" style="margin-top:var(--lab-space-5)">
+            <div class="card-hd"><h3>学习热力日历</h3><span class="sub">近 90 天</span></div>
+            <div style="padding:var(--lab-space-4) var(--lab-space-6)">
+              <div class="hm-grid" id="hm"></div>
+              <div class="hm-legend">
+                <span class="hm-month">少</span>
+                <span class="sw" style="background:var(--lab-bg-subtle)"></span>
+                <span class="sw" style="background:var(--lab-seq-1)"></span>
+                <span class="sw" style="background:var(--lab-seq-2)"></span>
+                <span class="sw" style="background:var(--lab-seq-3)"></span>
+                <span class="sw" style="background:var(--lab-seq-4)"></span>
+                <span class="sw" style="background:var(--lab-seq-5)"></span>
+                <span class="hm-month">多</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card">
+            <div class="card-hd"><h3>分类掌握度雷达</h3><span class="sub">Java 10 分类（演示）</span></div>
+            <div style="padding:var(--lab-space-4) var(--lab-space-5)"><div id="radar"></div></div>
+          </div>
+          <div class="card" style="margin-top:var(--lab-space-5)">
+            <div class="card-hd"><h3>掌握度明细</h3></div>
+            <div style="padding:var(--lab-space-4) var(--lab-space-5)">
+              <div class="rb" style="margin-bottom:12px"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>Java 基础与语法</span><b>88%</b></div><div class="progress success"><i style="width:88%"></i></div></div>
+              <div class="rb" style="margin-bottom:12px"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>集合框架</span><b>81%</b></div><div class="progress success"><i style="width:81%"></i></div></div>
+              <div class="rb" style="margin-bottom:12px"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>并发编程</span><b>72%</b></div><div class="progress warning"><i style="width:72%"></i></div></div>
+              <div class="rb" style="margin-bottom:12px"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>JVM 与调优</span><b>48%</b></div><div class="progress"><i style="width:48%"></i></div></div>
+              <div class="rb" style="margin-bottom:12px"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>MySQL 与存储</span><b>56%</b></div><div class="progress warning"><i style="width:56%"></i></div></div>
+              <div class="rb"><div class="lb" style="display:flex;justify-content:space-between;font-size:var(--lab-fs-2)"><span>Redis 与缓存</span><b>40%</b></div><div class="progress"><i style="width:40%"></i></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="lp-fav" style="display:none">
+      <div id="favList"></div>
+      <div class="pager" id="favPager" style="justify-content:flex-start"></div>
+    </div>
+    <div id="lp-wrong" style="display:none">
+      <p class="muted small" style="margin-bottom:var(--lab-space-4)">「已掌握并移出」会同时把学习状态同步为已掌握。</p>
+      <div class="grid" style="gap:var(--lab-space-3)" id="wrongList"></div>
+    </div>
+    <div id="lp-note" style="display:none">
+      <div class="grid" style="gap:var(--lab-space-3)" id="noteList"></div>
+    </div>
+  </section>
+
+  <!-- AI 助教 -->
+  <section class="view" id="v-ai" style="display:none">
+    <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+      <h2 style="font-size:var(--lab-fs-6)">AI 助教</h2>
+      <div class="row wrap"><span class="tag tag-warning quota-chip" id="quotaChip2"></span><span class="tag">SSE 流式 · 题目上下文注入</span></div>
+    </div>
+    <div class="ai-layout">
+      <aside class="card ai-sessions">
+        <div style="padding:var(--lab-space-3)"><button class="btn btn-primary btn-sm" style="width:100%" onclick="aiNewChat()">＋ 新会话</button></div>
+        <div id="sessList"></div>
+      </aside>
+      <div class="card chat">
+        <div class="chat-body" id="chatBody"></div>
+        <div class="chat-input">
+          <input class="input flex1" placeholder="追问一下…（Enter 发送，每次扣 1 次配额）" id="chatInput" onkeydown="if(event.key==='Enter')aiSend()">
+          <button class="btn btn-primary" onclick="aiSend()">发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI 模拟面试 -->
+  <section class="view" id="v-interview" style="display:none">
+    <div id="iv-config">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">AI 模拟面试</h2>
+        <span class="tag tag-warning" id="ivQuotaTop">今日 --/-- 场</span>
+      </div>
+      <div class="card card-pad" style="max-width:640px">
+        <div class="grid" style="grid-template-columns:1fr 1fr;gap:var(--lab-space-4)">
+          <div><p class="small muted" style="margin-bottom:6px">岗位</p><select class="select" style="width:100%" id="ivPos"><option>Java 后端</option><option>前端</option></select></div>
+          <div><p class="small muted" style="margin-bottom:6px">轮数</p><select class="select" style="width:100%" id="ivRounds"><option value="5">5 轮（约 15 分钟）</option><option value="3">3 轮（约 8 分钟）</option></select></div>
+        </div>
+        <button class="btn btn-primary" style="margin-top:var(--lab-space-5)" onclick="ivStart()">开始面试（消耗 1 次配额）</button>
+        <p class="muted small" style="margin-top:var(--lab-space-3)">结束后 AI 输出四维评分：知识深度 / 表达结构 / 应变能力 / 知识漏洞；配额独立于 AI 助教（A2101 关闭 / A5101 用尽时拦截）。</p>
+        <div class="hairline" style="margin:var(--lab-space-4) 0"></div>
+        <h3 class="small" style="margin-bottom:8px">历史面试</h3>
+        <div id="ivHist"></div>
+      </div>
+    </div>
+    <div id="iv-run" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <div class="row wrap"><h2 style="font-size:var(--lab-fs-6)">模拟面试进行中</h2><span class="tag" id="ivRound">第 1 / 5 轮</span></div>
+        <button class="btn btn-danger btn-sm" onclick="ivFinish()">结束并生成评分</button>
+      </div>
+      <div class="card" style="max-width:860px">
+        <div class="chat-body" style="height:auto;max-height:52vh" id="ivBody"></div>
+        <div class="chat-input">
+          <input class="input flex1" placeholder="回答面试官…（Enter 发送）" id="ivInput" onkeydown="if(event.key==='Enter')ivSend()">
+          <button class="btn btn-primary" onclick="ivSend()">回答</button>
+        </div>
+      </div>
+    </div>
+    <div id="iv-report" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">模拟面试报告</h2>
+        <button class="btn btn-sm" onclick="ivBack()">再来一场</button>
+      </div>
+      <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)">
+        <div class="card">
+          <div class="card-hd"><h3>四维评分</h3><span class="sub">综合 78 / 100</span></div>
+          <div style="padding:var(--lab-space-4) var(--lab-space-5)"><div id="ivRadar"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><h3>评语与建议</h3></div>
+          <div style="padding:var(--lab-space-5);display:grid;gap:var(--lab-space-4)">
+            <div><span class="dim-tag">知识深度</span><p class="small" style="color:var(--lab-text-2);margin-top:6px">主干扎实；对追问答到第二层时开始含糊，建议按 07 标杆样题的追问链补齐细节。</p></div>
+            <div><span class="dim-tag">表达结构</span><p class="small" style="color:var(--lab-text-2);margin-top:6px">回答偏「堆细节」，建议「结论先行 → 展开两点 → 收尾」三段式。</p></div>
+            <div><span class="dim-tag">应变能力</span><p class="small" style="color:var(--lab-text-2);margin-top:6px">被追问反压传导时能主动承认盲区，态度加分。</p></div>
+            <div><span class="dim-tag">知识漏洞</span><p class="small" style="color:var(--lab-text-2);margin-top:6px">漏洞已写入错题本，建议 48 小时内复习并重测。</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 移动端底部导航 -->
+<nav class="bottom-nav">
+  <a data-r="workbench" href="#/workbench">🏠 工作台</a>
+  <a data-r="bank" href="#/bank">📚 题库</a>
+  <a data-r="review" href="#/review">⟳ 复习</a>
+  <a data-r="learn" href="#/learn">📊 学习</a>
+  <a data-r="ai" href="#/ai">🤖 AI</a>
+</nav>
+
+<!-- ============ 登录 / 注册 / 微信扫码 抽屉（U1 / U2） ============ -->
+<div class="overlay" id="authOverlay" onclick="closeAuth()"></div>
+<div class="modal" id="auth" style="width:min(420px,92vw)">
+  <div class="modal-hd"><h3 id="authTitle">账号</h3><button class="modal-close" onclick="closeAuth()">✕</button></div>
+  <div class="modal-bd">
+    <div class="auth-tabs">
+      <button class="auth-tab" data-t="login" id="auth-t-login" onclick="authTab('login')">密码登录</button>
+      <button class="auth-tab" data-t="register" id="auth-t-register" onclick="authTab('register')">注册</button>
+      <button class="auth-tab" data-t="wechat" id="auth-t-wechat" onclick="authTab('wechat')">微信扫码</button>
+      <button class="auth-tab hide-me" data-t="me" id="auth-t-me" onclick="authTab('me')">我的</button>
+    </div>
+
+    <div id="auth-p-login" style="display:none">
+      <div class="ed-form">
+        <div><label class="small muted">用户名（演示：任意非空即可，试 admin 触发 U2101 观感）</label>
+          <input class="input" style="width:100%" id="liUser" placeholder="用户名 / 手机号" value="xiaozhang"></div>
+        <div><label class="small muted">密码</label>
+          <input class="input" style="width:100%" type="password" id="liPass" placeholder="密码" value="demo123456"></div>
+        <button class="btn btn-primary" style="width:100%" onclick="doLogin()">登 录</button>
+        <p class="muted small">登录后解锁题目详情 9 维题解（B2101 门禁）；错误码演示：U1101 参数 / U1102 强度 / U2101 账密错误 / U4101 重名。</p>
+      </div>
+    </div>
+
+    <div id="auth-p-register" style="display:none">
+      <div class="ed-form">
+        <div><label class="small muted">用户名（4~50 位；输入 admin 演示 U4101 已占用）</label>
+          <input class="input" style="width:100%" id="rgUser" placeholder="用户名"></div>
+        <div><label class="small muted">密码（≥6 位演示 U1102）</label>
+          <input class="input" style="width:100%" type="password" id="rgPass" placeholder="密码"></div>
+        <div><label class="small muted">确认密码</label>
+          <input class="input" style="width:100%" type="password" id="rgPass2" placeholder="再输一次"></div>
+        <button class="btn btn-primary" style="width:100%" onclick="doRegister()">注册并登录</button>
+        <p class="muted small">sys_config 可关闭注册（U2103）；IP 限流触发 U5101（原型不模拟限流）。</p>
+      </div>
+    </div>
+
+    <div id="auth-p-wechat" style="display:none">
+      <div style="text-align:center">
+        <div class="qr" id="qrBox"></div>
+        <p class="small muted" style="margin:var(--lab-space-3) 0" id="wxTip">请使用微信扫一扫（mock 二维码）</p>
+        <button class="btn btn-weak" id="wxBtn" onclick="wxScan()">📲 模拟手机扫码（原型快捷键）</button>
+        <p class="muted small" style="margin-top:var(--lab-space-3)">本地 mock 通道：U2104 未开放时整组接口 403；正式通道预留（01 §4 U2）。</p>
+      </div>
+    </div>
+
+    <div id="auth-p-me" style="display:none">
+      <div style="text-align:center">
+        <div class="q-ico" style="width:48px;height:48px;margin:0 auto;background:var(--lab-brand-weak);color:var(--lab-brand);font-weight:700;font-size:20px">张</div>
+        <h3 style="margin:var(--lab-space-3) 0" id="meName"></h3>
+        <span class="tag tag-brand">USER 角色</span>
+        <div class="row" style="justify-content:center;gap:8px;margin-top:var(--lab-space-5);flex-wrap:wrap">
+          <button class="btn" onclick="logout()">退出登录</button>
+          <button class="btn btn-danger" onclick="resetDemo()">重置演示数据</button>
+        </div>
+        <p class="muted small" style="margin-top:var(--lab-space-3)">Token 刷新 / 改资料 / 改密码为全局能力（U3），此处仅演示登录态切换。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="chart-tip" id="tip"></div>
+
+<script src="assets/common.js"></script>
+<script src="assets/app.user.js"></script>
+</body>
+</html>

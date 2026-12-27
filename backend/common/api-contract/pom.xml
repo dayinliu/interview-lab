@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  api-contract：全部 Feign Client 接口 + internal DTO + FallbackFactory 降级实现
+  （02 §8 无环调用图 / 05 §5 internal 契约 A16~A18、B31~B34、L18~L19、L21、E13~E14、I14~I15、O7）。
+
+  消费方只依赖本契约包（禁止手写 URL，06 §3 ③ 架构一致性），经
+  @EnableFeignClients(basePackages = "com.interviewlab.api.contract") 扫描。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.interviewlab</groupId>
+        <artifactId>interview-lab-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>api-contract</artifactId>
+    <name>api-contract</name>
+    <description>服务间 internal Feign 契约（接口 + DTO + 降级）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.interviewlab</groupId>
+            <artifactId>common-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-openfeign</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

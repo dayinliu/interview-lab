@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  common-security：透传头上下文（UserContext/UserPrincipal）、UserContextFilter、
+  /internal 外网特征拒绝过滤器、JwtTokenUtil（JJWT 0.12.5 HS256 双 Token）。
+  02 §4（认证设计）与 02 §6（internal 边界）的实现基座。
+
+  Servlet 专属过滤器经 SecurityServletAutoConfiguration（SERVLET 条件装配），
+  gateway（WebFlux）只复用 JwtTokenUtil/UserPrincipal，绝不引入 Servlet 类加载。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.interviewlab</groupId>
+        <artifactId>interview-lab-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>common-security</artifactId>
+    <name>common-security</name>
+    <description>用户上下文透传、internal 边界防护、JWT 双 Token 工具</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.interviewlab</groupId>
+            <artifactId>common-web</artifactId>
+        </dependency>
+
+        <!-- JJWT 0.12.5（版本冻结 03 §2） -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- InternalAccessFilter 写 Result JSON 需要；gateway 侧本就有 Jackson -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+
+        <!-- Servlet 栈：optional，业务服务自行引入，gateway 不透传 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

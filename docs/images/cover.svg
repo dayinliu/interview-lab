@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="Interview Lab">
+<defs>
+<linearGradient id="bg" x2="1" y2=".35"><stop stop-color="#0b1935"/><stop offset="1" stop-color="#213d91"/></linearGradient>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.15" fill="#8ab3ff" opacity=".3"/></pattern>
+</defs>
+<rect width="1200" height="260" rx="22" fill="url(#bg)"/><path fill="url(#grid)" d="M610 0h580v260H610z"/>
+<g font-family="Verdana,Arial,sans-serif">
+<text x="60" y="64" fill="#7de6d0" font-size="16" font-weight="bold" letter-spacing="4">OPEN SOURCE  /  INTERVIEW PRACTICE</text>
+<text x="54" y="151" fill="#fff" font-weight="bold" font-size="84" letter-spacing="-4">Interview <tspan fill="#8fead8">Lab</tspan></text>
+<text x="60" y="208" fill="#d4e3ff" font-size="25" letter-spacing="1">Practice. Explain. Review.</text>
+</g>
+<g fill="#142b64" stroke="#789df8" stroke-width="2"><rect x="807" y="28" width="308" height="162" rx="16" transform="rotate(8 961 109)"/><rect x="773" y="49" width="308" height="162" rx="16" transform="rotate(3 927 130)"/><rect x="738" y="64" width="308" height="162" rx="16" fill="#0d1f48"/></g>
+<g fill="#8faeff"><circle cx="762" cy="85" r="4"/><circle cx="777" cy="85" r="4"/><circle cx="792" cy="85" r="4"/></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="8"><path stroke="#8fead8" d="m806 123-26 25 26 24m52-49 26 25-26 24m-17-59-19 70"/><path stroke="#6489ed" d="M915 129h90m-90 21h56m-56 21h75"/></g>
+<circle cx="1035" cy="196" r="35" fill="#8fead8"/><path d="m1020 195 10 11 21-23" fill="none" stroke="#102950" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

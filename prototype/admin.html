@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理端原型 · Interview Lab</title>
+<link rel="stylesheet" href="assets/tokens.css">
+<script>
+  (function(){var t=null;try{t=localStorage.getItem('lab-theme');}catch(e){}
+    if(!t)t=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+    document.documentElement.setAttribute('data-theme',t);})();
+</script>
+<style>
+  .dash-tiles { display:grid; grid-template-columns:repeat(6,1fr); gap:var(--lab-space-4); }
+  .dtile { padding:var(--lab-space-4) var(--lab-space-5); }
+  .dtile .lb { font-size:var(--lab-fs-2); color:var(--lab-text-3); }
+  .dtile .v { font-size:var(--lab-fs-6); font-weight:700; margin:4px 0; }
+  .dtile .d { font-size:var(--lab-fs-1); color:var(--lab-text-3); }
+  .up { color:var(--lab-success); } .dn { color:var(--lab-danger); }
+  .dash-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:var(--lab-space-5); margin-top:var(--lab-space-5); }
+  .todo-item { display:flex; align-items:center; gap:var(--lab-space-3); padding:12px var(--lab-space-5); border-bottom:1px solid var(--lab-border-2); }
+  .todo-item:last-child { border:0; }
+  .legend-row { display:flex; gap:var(--lab-space-4); font-size:var(--lab-fs-2); color:var(--lab-text-2); flex-wrap:wrap; }
+  .legend-row .dot { width:8px; height:8px; border-radius:2px; display:inline-block; margin-right:6px; }
+
+  .toolbar { display:flex; gap:var(--lab-space-2); align-items:center; flex-wrap:wrap; margin-bottom:var(--lab-space-4); }
+  .toolbar .input,.toolbar .select { width:150px; }
+  .toolbar .input.wide { width:220px; }
+
+  .editor { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--lab-space-5); align-items:start; }
+  .ed-form { display:grid; gap:var(--lab-space-3); }
+  .ed-form label { font-size:var(--lab-fs-2); color:var(--lab-text-3); display:block; margin-bottom:4px; }
+  .ed-form .input,.ed-form .select { width:100%; }
+  .ed-form textarea.input { min-height:64px; resize:vertical; }
+  .ed-form textarea.input.tall { min-height:150px; }
+  .ed-form textarea.input.code { min-height:120px; font-family:var(--lab-font-mono); font-size:13px; }
+  .ed-meta { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--lab-space-3); }
+  .preview pre { overflow-x:auto; }
+  .preview { overflow-wrap:anywhere; padding:var(--lab-space-5); min-height:380px; }
+  .pv-sec { border-top:1px dashed var(--lab-border-2); padding:var(--lab-space-3) 0; }
+  .pv-sec:first-of-type { border-top:0; }
+  .dim-tabs { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:var(--lab-space-3); }
+  .dim-tab { font-size:var(--lab-fs-1); padding:4px 10px; border:1px solid var(--lab-border-2); border-radius:var(--lab-radius-full); cursor:pointer; color:var(--lab-text-2); background:transparent; font-family:inherit; }
+  .dim-tab.active { background:var(--lab-brand-weak); border-color:transparent; color:var(--lab-brand); font-weight:600; }
+  .dim-tab:hover { border-color:var(--lab-brand); color:var(--lab-brand); }
+  .code-lang { font-size:var(--lab-fs-1); color:var(--lab-text-3); font-family:var(--lab-font-mono); }
+
+  .upload-box { border:2px dashed var(--lab-border-1); border-radius:var(--lab-radius-lg); padding:var(--lab-space-7); text-align:center; color:var(--lab-text-3); cursor:pointer; }
+  .upload-box:hover { border-color:var(--lab-brand); color:var(--lab-brand); }
+  .batch-sum { display:grid; grid-template-columns:repeat(5,1fr); gap:var(--lab-space-4); margin:var(--lab-space-5) 0; }
+  .bsum { padding:var(--lab-space-4); text-align:center; }
+  .bsum .v { font-size:var(--lab-fs-6); font-weight:700; }
+  .mode-btns { display:flex; gap:var(--lab-space-2); }
+  .mode-btns .btn.active { background:var(--lab-brand-weak); border-color:transparent; color:var(--lab-brand); font-weight:600; }
+
+  .tree-line { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:var(--lab-radius-sm); font-size:var(--lab-fs-3); flex-wrap:wrap; }
+  .tree-line:hover { background:var(--lab-bg-subtle); }
+  .tree-line .cnt { margin-left:auto; color:var(--lab-text-4); font-size:var(--lab-fs-2); font-variant-numeric:tabular-nums; }
+  .lv2 { margin-left:var(--lab-space-6); }
+  .sev { font-weight:700; } .sev.s3 { color:var(--lab-danger); } .sev.s2 { color:var(--lab-frequency-mid); } .sev.s1 { color:var(--lab-text-3); }
+
+  @media (min-width:1920px) { .dash-tiles { grid-template-columns:repeat(6,1fr); } }
+  @media (max-width:1365px) { .dash-tiles { grid-template-columns:repeat(3,1fr); } .dash-grid, .editor { grid-template-columns:1fr; } }
+  @media (max-width:767px) { .dash-tiles { grid-template-columns:repeat(2,1fr); } .batch-sum { grid-template-columns:repeat(2,1fr); } .ed-meta { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="topbar"><div class="container topbar-inner">
+  <button class="btn btn-sm btn-ghost menu-toggle" onclick="document.getElementById('side').classList.toggle('open')">☰</button>
+  <a class="brand" href="index.html"><span class="logo" style="background:var(--lab-warning)">管</span> Interview Lab 管理台 <span class="tag tag-brand">演示</span></a>
+  <nav class="nav-links"></nav>
+  <div class="row">
+    <span class="tag tag-brand hide-mobile">ADMIN</span>
+    <button class="btn btn-sm btn-ghost theme-btn" onclick="toggleTheme()" title="深色模式">🌗</button>
+    <div class="row" style="gap:8px"><div class="q-ico" style="background:var(--lab-brand-weak);color:var(--lab-brand);font-weight:700">管</div><span class="small hide-mobile">admin</span></div>
+    <a class="small hide-mobile" href="user.html">← 用户端</a>
+  </div>
+</div></div>
+
+<div class="admin-layout">
+  <aside class="sidenav" id="side">
+    <div class="grp">运营</div>
+    <a data-r="dashboard" onclick="go('dashboard')">📊 运营驾驶舱</a>
+    <a data-r="audit" onclick="go('audit')">🗂 审计日志</a>
+    <div class="grp">题库</div>
+    <a data-r="questions" onclick="go('questions')">📝 题目管理</a>
+    <a data-r="import" onclick="go('import')">⬆ 批量导入</a>
+    <a data-r="qc" onclick="go('qc')">🔍 质检工作台 <span class="badge" id="qcBadge">6</span></a>
+    <a data-r="taxonomy" onclick="go('taxonomy')">🌳 岗位 / 分类 / 知识点</a>
+    <a data-r="routesmgmt" onclick="go('routesmgmt')">🧭 路线与题单</a>
+    <div class="grp">体系</div>
+    <a data-r="exams" onclick="go('exams')">🧪 试卷管理</a>
+    <a data-r="users" onclick="go('users')">👥 用户管理</a>
+    <a data-r="settings" onclick="go('settings')">⚙ AI 配额与设置</a>
+  </aside>
+  <main class="admin-main container" style="padding-top:0">
+
+    <!-- 驾驶舱 A1 -->
+    <section class="view" id="a-dashboard">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-5);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">运营驾驶舱</h2>
+        <span class="row small muted">演示数据 · 用于预览运营指标</span>
+      </div>
+      <div class="dash-tiles">
+        <div class="card dtile"><div class="lb">注册用户</div><div class="v">1,024</div><div class="d"><span class="up">↑ 18</span> 今日新增</div></div>
+        <div class="card dtile"><div class="lb">近 7 日活跃</div><div class="v">316</div><div class="d"><span class="up">↑ 12%</span> 环比</div></div>
+        <div class="card dtile"><div class="lb">题库总量</div><div class="v">800</div><div class="d">Java 500 / 前端 300（目录达标）</div></div>
+        <div class="card dtile"><div class="lb">今日学习题次</div><div class="v">892</div><div class="d"><span class="up">↑ 8%</span> 环比</div></div>
+        <div class="card dtile"><div class="lb">今日 AI 调用</div><div class="v">146</div><div class="d">面试 4 场 / 配额拦截 9</div></div>
+        <div class="card dtile"><div class="lb">质检待处理</div><div class="v" style="color:var(--lab-danger)" id="qcTile">6</div><div class="d" id="qcTileD">警告 5 · 提示 1</div></div>
+      </div>
+      <div class="dash-grid">
+        <div class="card">
+          <div class="card-hd"><h3>运营趋势</h3>
+            <div class="legend-row">
+              <span><span class="dot" style="background:var(--lab-chart-1)"></span>新用户</span>
+              <span><span class="dot" style="background:var(--lab-chart-2)"></span>新题目</span>
+              <span><span class="dot" style="background:var(--lab-chart-3)"></span>AI 调用</span>
+            </div>
+          </div>
+          <div style="padding:var(--lab-space-4) var(--lab-space-5)"><div id="dashTrend"></div></div>
+        </div>
+        <div>
+          <div class="card">
+            <div class="card-hd"><h3>待办</h3><span class="sub">按钮直达对应视图并带筛选</span></div>
+            <div class="todo-item" id="todoQc"></div>
+            <div class="todo-item">
+              <span class="tag tag-danger">2</span><span class="flex1">导入批次阻断条目待修复（R02 / R11，重导前必改）</span>
+              <button class="btn btn-sm" onclick="go('import')">查看</button>
+            </div>
+            <div class="todo-item" id="todoDraft"></div>
+            <div class="todo-item">
+              <span class="tag">1</span><span class="flex1">题单「场景设计：秒杀 / 短链」仍是草稿</span>
+              <button class="btn btn-sm" onclick="go('routesmgmt')">查看</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:var(--lab-space-5)">
+            <div class="card-hd"><h3>题库健康度（目录级）</h3></div>
+            <div style="padding:var(--lab-space-4) var(--lab-space-5)">
+              <div class="row-between small" style="margin-bottom:6px"><span class="muted">机检通过率</span><b>97.2%</b></div>
+              <div class="progress success"><i style="width:97%"></i></div>
+              <div class="row-between small" style="margin:var(--lab-space-3) 0 6px"><span class="muted">Java 500/500 ✓</span><b>上架 492 · 草稿 8</b></div>
+              <div class="progress success"><i style="width:100%"></i></div>
+              <div class="row-between small" style="margin:var(--lab-space-3) 0 6px"><span class="muted">前端 300/300 ✓</span><b>上架 296 · 草稿 4</b></div>
+              <div class="progress success"><i style="width:100%"></i></div>
+              <p class="muted small" style="margin-top:var(--lab-space-3)">测试 / 运维为预留灰态（配额 0 禁止导入，R10）；分类占比偏差走 R13 批次级提示。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 题目管理 A2 -->
+    <section class="view" id="a-questions" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">题目管理</h2>
+        <div class="row"><button class="btn btn-sm" onclick="go('import')">批量导入</button><button class="btn btn-primary btn-sm" onclick="editorNew()">＋ 新建题目</button></div>
+      </div>
+      <div class="toolbar">
+        <input class="input wide" placeholder="搜索标题 / #ID" oninput="qKw(this.value)">
+        <select class="select" onchange="qFilter.pos=this.value;qFilter.cat='';qFilter.page=1;renderQuestions()">
+          <option value="">全部岗位</option><option value="java">Java</option><option value="frontend">前端</option><option disabled>测试（预留）</option><option disabled>运维（预留）</option>
+        </select>
+        <select class="select" id="qCatSel" onchange="setQ('cat', this.value)"><option value="">全部分类</option></select>
+        <select class="select" onchange="setQ('st', this.value)">
+          <option value="">状态全部</option><option value="on">上架</option><option value="draft">草稿</option><option value="off">下架</option>
+        </select>
+        <select class="select" onchange="setQ('qc', this.value)">
+          <option value="">质检全部</option><option value="pending">待检</option><option value="pass">通过</option><option value="issue">有问题</option>
+        </select>
+        <span class="flex1"></span><span class="muted small" id="qCount"></span>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>ID</th><th>标题</th><th>岗位 / 分类</th><th>难度</th><th>频度</th><th>质检</th><th>状态</th><th>更新</th><th>操作</th></tr>
+          <tbody id="qRows"></tbody>
+        </table>
+      </div>
+      <div class="row-between wrap" style="margin-top:var(--lab-space-4);gap:8px">
+        <span class="muted small">上架门禁：qc_status=1 且 quality_score≥80（B1103）；上架中禁止物理删除（B4104）。</span>
+        <div class="pager" style="margin:0" id="qPager"></div>
+      </div>
+    </section>
+
+    <!-- 编辑器 A3 -->
+    <section class="view" id="a-editor" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <div class="row wrap">
+          <h2 style="font-size:var(--lab-fs-6)">题目编辑</h2>
+          <span class="tag" id="edMetaLine"></span>
+        </div>
+        <div class="row">
+          <select class="select" style="width:260px" onchange="editorOpen(+this.value)">
+            <option value="481">#481 线程池核心参数（标杆样题）</option>
+            <option value="480">#480 HashMap JDK7/8（标杆样题）</option>
+            <option value="466">#466 Vue3 响应式（标杆样题）</option>
+            <option value="465">#465 事件循环（标杆样题）</option>
+            <option value="479">#479 G1 混合回收</option>
+            <option value="475">#475 volatile 与原子性</option>
+            <option value="477">#477 缓存三大问题</option>
+            <option value="472">#472 Spring 事务失效</option>
+          </select>
+          <button class="btn btn-sm" onclick="edSave(false)">存草稿</button>
+          <button class="btn btn-primary btn-sm" onclick="edSave(true)">保存并上架</button>
+        </div>
+      </div>
+      <div class="editor">
+        <div class="card card-pad">
+          <div class="dim-tabs">
+            <button class="dim-tab" onclick="document.getElementById('ed-quick').focus()">② 速答</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-deep').focus()">③ 深度</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-cs').focus()">④ 案例</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-code').focus()">⑤ 代码</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-pit').focus()">⑥ 误区</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-fu').focus()">⑦ 追问</button>
+            <button class="dim-tab" onclick="document.getElementById('ed-ver').focus()">⑧ 版本</button>
+          </div>
+          <div class="ed-form">
+            <div><label>标题（唯一业务键参与：岗位 + 分类 + 归一化标题，§3.1）</label><input class="input" id="ed-title" oninput="edRefresh()"></div>
+            <div><label>② 面试速答（30~200 字 · R04）</label><textarea class="input" id="ed-quick" oninput="edRefresh()"></textarea></div>
+            <div><label>③ 深度解析（≥300 字 · R04）</label><textarea class="input tall" id="ed-deep" oninput="edRefresh()"></textarea></div>
+            <div><label>④ 实战案例（选填）</label><textarea class="input" id="ed-cs" oninput="edRefresh()"></textarea></div>
+            <div><label>⑤ 代码示例（必须 ```语言 围栏 · R08）</label><textarea class="input code" id="ed-code" oninput="edRefresh()"></textarea></div>
+            <div><label>⑥ 常见误区（高频题建议）</label><textarea class="input" id="ed-pit" oninput="edRefresh()"></textarea></div>
+            <div><label>⑦ 面试官追问（1~5 条 · 每行「问题 | 应对要点」· R03 必填）</label><textarea class="input code" id="ed-fu" oninput="edRefresh()"></textarea></div>
+            <div><label>⑧ 版本差异（涉版本演进必填 · R07）</label><textarea class="input" id="ed-ver" oninput="edRefresh()"></textarea></div>
+            <div class="ed-meta">
+              <div><label>企业标签（逗号分隔 · R11 需在 tag 表）</label><input class="input" id="ed-ent" oninput="edRefresh()"></div>
+              <div><label>自由标签</label><input class="input" id="ed-tags" oninput="edRefresh()"></div>
+              <div><label>关联知识 slug（≤5 · R10）</label><input class="input" id="ed-rel" oninput="edRefresh()"></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="card preview">
+            <span class="dim-tag">实时预览（用户端视角 · 随左侧输入即时渲染）</span>
+            <div id="edPreview" style="margin-top:var(--lab-space-3)"></div>
+          </div>
+          <div class="card card-pad" style="margin-top:var(--lab-space-4)">
+            <h3 class="small" style="margin-bottom:var(--lab-space-2)">机检预检（与 svc-bank 导入器同构规则 · 实时）</h3>
+            <div class="row wrap" style="gap:6px" id="edChecks"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 批量导入 A4 -->
+    <section class="view" id="a-import" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">批量导入（lab 格式 · biz_key 增量 upsert）</h2>
+        <button class="btn btn-sm" onclick="toast('原型演示：下载 lab 导入模板（07 §2 JSON Schema draft-07）')">下载模板</button>
+      </div>
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <div class="mode-btns">
+          <button class="btn active" id="btn-import-dry" onclick="setImportMode('dry')">🧪 dry-run 预检（不落库）</button>
+          <button class="btn" id="btn-import-run" onclick="setImportMode('run')">🚀 正式增量导入</button>
+        </div>
+        <span class="muted small">幂等性由 biz_key 三态保证，file_md5 仅作展示（07 §2.1）</span>
+      </div>
+      <div class="upload-box" onclick="toast('原型演示：选择文件（multipart ≤100 题 · import.max-questions-per-file）')">
+        <div style="font-size:32px">⬆</div>
+        <p style="margin-top:8px">已选择：<b>java-concurrent-b5.json</b>（Java · 14 条 · UTF-8 无 BOM · Schema 预检通过）</p>
+        <p class="small" style="margin-top:4px">点击可重新选择文件（演示）</p>
+      </div>
+      <div class="batch-sum" id="impSum"></div>
+      <p class="small" style="color:var(--lab-text-2);margin-bottom:var(--lab-space-4)" id="impHint"></p>
+      <div class="card tbl-scroll" style="margin-bottom:var(--lab-space-4)">
+        <div class="card-hd"><h3>逐条结果（R01~R14 机检 + R06 三态）</h3><span class="sub">阻断条目不入库，修复后重导</span></div>
+        <table class="tbl">
+          <tr><th>#</th><th>标题（归一化 biz_key）</th><th>结果</th><th>规则</th><th>说明</th></tr>
+          <tbody id="impEntries"></tbody>
+        </table>
+      </div>
+      <button class="btn btn-primary" id="impBtnRun" style="display:none" onclick="runImport()">确认正式导入（写库 + 落审计）</button>
+      <div class="card tbl-scroll" style="margin-top:var(--lab-space-4)">
+        <div class="card-hd"><h3>批次记录</h3><span class="sub">import_batch · 04 §3.2</span></div>
+        <table class="tbl">
+          <tr><th>批次</th><th>文件</th><th>岗位</th><th>总数</th><th>新增</th><th>更新</th><th>跳过</th><th>错误</th><th>方式</th><th>状态</th><th>时间</th></tr>
+          <tbody id="impBatches"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 质检工作台 A5 -->
+    <section class="view" id="a-qc" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">质检工作台</h2>
+        <span class="row"><span class="tag tag-warning" id="qcPendingTag">待处理 6</span><span class="muted small">库内待处理均为警告/提示级（阻断在导入期已拒绝，07 §5）</span></span>
+      </div>
+      <div class="toolbar">
+        <select class="select" onchange="setQc('st', this.value)">
+          <option value="0">状态：待处理</option><option value="all">全部状态</option><option value="1">已修复</option><option value="2">已忽略</option>
+        </select>
+        <select class="select" onchange="setQc('rule', this.value)">
+          <option value="">全部规则 R01~R14</option><option value="R05">R05 高频白名单</option><option value="R07">R07 版本断言</option><option value="R09">R09 近似重复</option><option value="R12">R12 改写走样</option><option value="R13">R13 分布校验</option><option value="R14">R14 Markdown</option>
+        </select>
+        <span class="muted small">处理「已修复」会重算 quality_score 并解除上架门禁；驾驶舱与侧栏角标实时联动。</span>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>#</th><th>严重度</th><th>规则</th><th>题目</th><th>问题摘要</th><th>批次</th><th>状态</th><th>操作</th></tr>
+          <tbody id="qcRows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:var(--lab-space-3)">上架门禁：status 2→1 时 svc-bank 校验 qc_status=1 且 quality_score≥80，不满足返回 B1103。</p>
+    </section>
+
+    <!-- 岗位 / 分类 / 知识点 A6 -->
+    <section class="view" id="a-taxonomy" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">岗位 / 分类 / 知识点 / 标签</h2>
+        <div class="row wrap">
+          <button class="btn btn-sm" onclick="txAdd('岗位')">＋ 岗位</button>
+          <button class="btn btn-sm" onclick="txAdd('分类')">＋ 分类</button>
+          <button class="btn btn-sm" onclick="txAdd('知识点')">＋ 知识点</button>
+          <button class="btn btn-sm" onclick="txAdd('标签')">＋ 标签</button>
+        </div>
+      </div>
+      <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)">
+        <div class="card">
+          <div class="card-hd"><h3>岗位</h3><span class="sub">question_target 配额（07 §4）</span></div>
+          <div style="padding:var(--lab-space-3) var(--lab-space-4)" id="txPos"></div>
+          <div class="card-hd"><h3>企业高频标签</h3><span class="sub">type=enterprise · R11 校验域</span></div>
+          <div style="padding:var(--lab-space-3) var(--lab-space-4)">
+            <div class="tree-line">阿里巴巴<span class="cnt">42 题</span></div>
+            <div class="tree-line">字节跳动<span class="cnt">38 题</span></div>
+            <div class="tree-line">腾讯<span class="cnt">25 题</span></div>
+            <div class="tree-line">美团<span class="cnt">19 题</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><h3>知识树</h3><span class="row wrap" id="txTabs"></span></div>
+          <div style="padding:var(--lab-space-3) var(--lab-space-4)" id="txTree"></div>
+          <p class="muted small" style="padding:0 var(--lab-space-4) var(--lab-space-4)">配额加总核验：Java 分类 55+45+75+65+55+45+50+45+30+35 = 500 ✓ ｜ 前端 45+65+25+55+45+35+30 = 300 ✓（07 §4）</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 路线与题单 A7 -->
+    <section class="view" id="a-routesmgmt" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">学习路线与专题题单管理</h2>
+        <div class="row"><button class="btn btn-sm" onclick="toast('原型演示：新建路线（stage→题目序列，bank 管内容 / learning 记进度）')">＋ 新建路线</button>
+        <button class="btn btn-sm" onclick="toast('原型演示：新建题单')">＋ 新建题单</button></div>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>名称</th><th>类型</th><th>岗位</th><th>题量</th><th>学习人数</th><th>状态</th><th>操作</th></tr>
+          <tbody id="rmRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 试卷管理 A8 -->
+    <section class="view" id="a-exams" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">试卷管理</h2>
+        <button class="btn btn-primary btn-sm" onclick="toast('原型演示：新建组卷配置（E1101：数量/分类/时长越界或题源不足返回 400 并指明缺口）')">＋ 新建试卷</button>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>试卷</th><th>岗位</th><th>模式</th><th>组卷配置</th><th>题数 / 时长</th><th>场次</th><th>平均分</th><th>状态</th><th>操作</th></tr>
+          <tbody id="examRows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:var(--lab-space-3)">组卷经 Feign 实时校验题源充足；进行中考试不受「重抽」影响（快照隔离）；被使用的试卷禁止删除、可下架（E4103）。</p>
+    </section>
+
+    <!-- 用户管理 A9 -->
+    <section class="view" id="a-users" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">用户管理</h2>
+        <span class="muted small">管理用户角色与账户状态</span>
+      </div>
+      <div class="toolbar">
+        <input class="input wide" placeholder="用户名 / 昵称" oninput="userKw(this.value)">
+        <select class="select" onchange="setUserF('st', this.value)"><option value="">全部状态</option><option value="1">正常</option><option value="0">禁用</option></select>
+        <select class="select" onchange="setUserF('role', this.value)"><option value="">全部角色</option><option value="USER">USER</option><option value="ADMIN">ADMIN</option></select>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>ID</th><th>用户名</th><th>昵称</th><th>角色</th><th>状态</th><th>微信绑定</th><th>最近登录</th><th>注册时间</th><th>操作</th></tr>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+      <p class="muted small" style="margin-top:var(--lab-space-3)">禁用后登录与请求返回 U2102；角色变更加审计；重置密码值不入日志（脱敏红线）。</p>
+    </section>
+
+    <!-- AI 配额与系统设置 A10 -->
+    <section class="view" id="a-settings" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">AI 配额与系统设置</h2>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr))">
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-4)">AI 配额（svc-ai，保存后跨页生效）</h3>
+          <div class="ed-form">
+            <div><label>助教问答 · 每日次数 / 用户（A5101 耗尽拦截）</label><input class="input" id="cfgQa" value="20"></div>
+            <div><label>模拟面试 · 每日场次 / 用户（配额独立）</label><input class="input" id="cfgIv" value="3"></div>
+            <div><label>上游模型（env AI_MODEL，只读展示）</label><input class="input" value="deepseek-flash（env 注入 · 原型占位）" disabled></div>
+          </div>
+          <button class="btn btn-primary btn-sm" style="margin-top:var(--lab-space-4)" onclick="saveAiCfg()">保存 AI 配置</button>
+        </div>
+        <div class="card card-pad">
+          <h3 style="font-size:var(--lab-fs-4);margin-bottom:var(--lab-space-4)">系统开关（sys_config）</h3>
+          <div class="ed-form">
+            <div class="row-between"><span>开放注册（关闭后注册返回 U2103）</span><span class="row"><span class="tag tag-success" id="sysReg">开</span><button class="btn btn-sm" onclick="cfgToggle('sysReg')">切换</button></span></div>
+            <div class="row-between"><span>微信扫码登录 mock（关闭返回 U2104）</span><span class="row"><span class="tag tag-success" id="sysWx">开</span><button class="btn btn-sm" onclick="cfgToggle('sysWx')">切换</button></span></div>
+            <div><label>单文件导入题数上限（超限整文件拒绝 · F3）</label><input class="input" id="cfgImport" value="100"></div>
+            <button class="btn btn-primary btn-sm" onclick="saveSysCfg()">保存系统配置</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 审计日志 A11 -->
+    <section class="view" id="a-audit" style="display:none">
+      <div class="row-between wrap" style="margin-bottom:var(--lab-space-4);gap:8px">
+        <h2 style="font-size:var(--lab-fs-6)">审计日志</h2>
+        <span class="muted small">各服务管理写操作 Feign 异步归口 lab_ops.audit_log · 本会话内的管理操作会实时追加</span>
+      </div>
+      <div class="toolbar">
+        <input class="input wide" placeholder="操作人 / 目标 ID" oninput="auditKw(this.value)">
+        <select class="select" onchange="setAuditAct(this.value)">
+          <option value="">全部动作</option><option value="IMPORT">IMPORT</option><option value="QUESTION_UPDATE">QUESTION_UPDATE</option>
+          <option value="QUESTION_DELETE">QUESTION_DELETE</option><option value="QC_RESOLVE">QC_RESOLVE</option>
+          <option value="USER_DISABLE">USER_DISABLE</option><option value="USER_ROLE">USER_ROLE</option>
+          <option value="CONFIG_UPDATE">CONFIG_UPDATE</option><option value="CONTENT_UPDATE">CONTENT_UPDATE</option>
+        </select>
+      </div>
+      <div class="card tbl-scroll">
+        <table class="tbl">
+          <tr><th>时间</th><th>操作人</th><th>来源服务</th><th>动作</th><th>目标</th><th>详情</th></tr>
+          <tbody id="auditRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="chart-tip" id="tip"></div>
+
+<script src="assets/common.js"></script>
+<script src="assets/app.admin.js"></script>
+</body>
+</html>
