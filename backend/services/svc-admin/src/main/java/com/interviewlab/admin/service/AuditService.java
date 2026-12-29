@@ -20,8 +20,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * 审计日志归口服务（05 O4 检索 / O7 异步归口，02 §6 审计最终一致）。
@@ -84,21 +82,8 @@ public class AuditService {
     /** 测试可注入直跑 executor（不接管生命周期）。 */
     AuditService(AuditLogMapper auditLogMapper, java.util.concurrent.Executor ingestExecutor) {
         this.auditLogMapper = auditLogMapper;
-        this.ingestExecutor = wrap(ingestExecutor);
+        this.ingestExecutor = ingestExecutor;
         this.ownsExecutor = false;
-    }
-
-    private static java.util.concurrent.Executor wrap(java.util.concurrent.Executor executor) {
-        if (executor instanceof java.util.concurrent.ExecutorService pool) {
-            return pool;
-        }
-        // 直跑/自定义 executor 包装为委托池（ThreadFactory 需返回 Thread，不能直接方法引用）
-        return java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(() -> executor.execute(runnable),
-                    "admin-audit-ingest-delegate");
-            thread.setDaemon(true);
-            return thread;
-        });
     }
 
     @PreDestroy
@@ -106,8 +91,7 @@ public class AuditService {
         if (ownsExecutor && ingestExecutor
                 instanceof org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor pool) {
             pool.shutdown();
-        } else if (ingestExecutor instanceof java.util.concurrent.ExecutorService pool) {
-            pool.shutdownNow();
+
         }
     }
 

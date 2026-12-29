@@ -24,7 +24,6 @@ import com.interviewlab.learning.mapper.NoteMapper;
 import com.interviewlab.learning.mapper.WrongBookMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -154,42 +153,15 @@ public class LearnRecordService {
     @Transactional
     public ReadOutcome read(long userId, long questionId) {
         QuestionSnapDTO snap = bankQuestionGateway.requireOnShelf(questionId);
-        LearnRecord record = findByUserAndQuestion(userId, questionId);
-        LocalDateTime now = LocalDateTime.now();
-        if (record == null) {
-            record = new LearnRecord();
-            record.setUserId(userId);
-            record.setQuestionId(questionId);
-            record.setQTitle(snap.title());
-            record.setQDifficulty(snap.difficulty());
-            record.setPositionCode(snap.positionCode());
-            record.setStatus(STATUS_UNLEARNED);
-            record.setReadCount(1);
-            record.setLastReadAt(now);
-            try {
-                learnRecordMapper.insert(record);
-                return new ReadOutcome(1);
-            } catch (DuplicateKeyException e) {
-                // 并发首读竞窗兜底（uk_user_question）：行已被并发请求创建 → 转入原子自增。
-                // 重查必须用锁定读（FOR UPDATE）：REPEATABLE READ 下普通 SELECT 沿用
-                // 事务快照，看不到并发事务刚提交的行
-                record = learnRecordMapper.selectOne(new LambdaQueryWrapper<LearnRecord>()
-                        .eq(LearnRecord::getUserId, userId)
-                        .eq(LearnRecord::getQuestionId, questionId)
-                        .last("FOR UPDATE"));
-                if (record == null) {
-                    throw e;
-                }
-            }
-        }
-        // 原子自增（修复并发读-改-写丢计数）：计数递增不下推 Java 侧
-        learnRecordMapper.update(null, new LambdaUpdateWrapper<LearnRecord>()
-                .eq(LearnRecord::getId, record.getId())
-                .setSql("read_count = read_count + 1")
-                .set(LearnRecord::getLastReadAt, now));
-        // 返回值读回（自增后的权威计数）
-        LearnRecord fresh = learnRecordMapper.selectById(record.getId());
-        return new ReadOutcome(fresh != null && fresh.getReadCount() != null ? fresh.getReadCount() : 1);
+        LearnRecord record = new LearnRecord();
+        record.setUserId(userId);
+        record.setQuestionId(questionId);
+        record.setQTitle(snap.title());
+        record.setQDifficulty(snap.difficulty());
+        record.setPositionCode(snap.positionCode());
+        learnRecordMapper.incrementRead(record);
+        // 在同一个事务内读取本次写入后的计数，提交前仍持有行锁。
+        return new ReadOutcome(findByUserAndQuestion(userId, questionId).getReadCount());
     }
 
     /** L1 学习状态联合列表（口径见类注）。 */
