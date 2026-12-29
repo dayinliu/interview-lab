@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "interviewlab.trace-lab.fault-enabled=true"
         })
 @ActiveProfiles({"test", "trace-lab"})
-class TraceLabActiveContextTest {
+class TraceLabActiveContextTest extends com.interviewlab.exam.OfflineStorage {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 

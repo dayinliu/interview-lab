@@ -16,7 +16,9 @@
 
 Interview Lab 面向准备 Java 后端和前端面试的开发者。你可以按知识点选题，先试着用自己的话作答，再对照速答、实战案例和追问检查遗漏，把薄弱题目加入复习队列。
 
-> **开发进度**　用户端与管理端可离线交互，内含 34 道示例题。后端已搭建网关、公共组件和六个服务骨架。页面使用本地演示数据，登录、AI 对话与评分均为模拟流程，尚未接入业务服务。
+**V2** 包含 Vue 3 用户端与管理端，以及用户、题库、学习、考试、AI 和运营服务。前端通过网关访问业务接口。仓库提供 34 道离线演示题和自动化测试样例，完整题库与生产配置单独维护。
+
+[构建记录](https://github.com/dayinliu/interview-lab/actions) · [版本与镜像包](https://github.com/dayinliu/interview-lab/releases)
 
 <a id="preview"></a>
 ## 界面预览
@@ -47,16 +49,16 @@ cd interview-lab
 无需安装依赖。请使用模拟登录，不要输入真实凭据。详见[演示指南](prototype/README.md)。
 
 <a id="services"></a>
-## 运行后端
+## 运行完整应用
 
 准备 JDK 17、Maven 3.9 和 Docker Compose。在项目根目录执行以下命令。仅体验界面可跳过此步骤。
 
 ```bash
 cd backend
-mvn -B clean verify
+mvn -B clean package -DskipTests
 cd ../deploy
 cp .env.example .env
-# 替换 .env 中的占位值，为数据库、JWT 和管理员分别配置独立的随机值
+# 替换 .env 中的占位值，设置独立的数据库密码和至少 32 字节的随机 JWT_SECRET，按需设置 AI 密钥
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
@@ -64,7 +66,11 @@ docker compose ps
 docker compose down
 ```
 
-网关默认监听 8080。检查 [用户服务健康状态](http://localhost:8080/api/user/actuator/health)，正常时应返回 `{"status":"UP"}`。数据库初始化脚本仅创建六个逻辑库。请在隔离的本地开发环境中运行。
+打开 [Web 前端](http://localhost:3080/) 注册账号。全新数据库没有正式题目，离线演示页可独立体验示例题。旧版使用 lab_ 前缀的本地数据卷需先备份，并手工执行 deploy/init-db.sql 创建 v2_ 库。网关默认端口为 8080。
+
+前端开发使用 Node.js 22，在 frontend 目录运行 npm ci 和 npm run dev。提交前执行 npm run type-check、npm test、npm run build。后端完整验证使用独立的 MySQL 8.4 和 Redis 7.2，测试会重建测试数据，请勿连接业务库。参见 [CI 配置](.github/workflows/verify.yml) 中的端口、测试密码和 Maven verify 命令。
+
+合并到 main 会执行验证。发布者在 main 历史上推送 vX.Y.Z 标签后，CI 重新验证并构建网关、六个业务服务和前端镜像，将镜像推送至 GHCR，同时附上可通过 docker load 导入的镜像包和 SHA256SUMS。发布流程不需要生产凭据。
 
 <a id="tracing"></a>
 ## 分布式链路追踪与可观测性（可选启用）
@@ -118,9 +124,10 @@ segment 上报 → OAP → BanyanDB → SkyWalking UI 查询
 | 目录 | 内容 |
 | --- | --- |
 | [prototype](prototype/) | 用户端、管理端、链路追踪验证页（trace-lab）、主题与交互检查脚本 |
+| [frontend](frontend/) | Vue 3 用户端与管理端 |
 | [backend/common](backend/common/) | 响应格式、鉴权组件、Redis 和服务间契约 |
 | [backend/gateway](backend/gateway/) | 统一路由、身份校验、访问控制和请求追踪 |
-| [backend/services](backend/services/) | 用户、题库、学习、考试、AI、运营六个服务骨架 |
+| [backend/services](backend/services/) | 用户、题库、学习、考试、AI、运营六个业务服务 |
 | [deploy](deploy/) | Docker Compose、镜像构建和数据库初始化 |
 
 ## 设计与贡献

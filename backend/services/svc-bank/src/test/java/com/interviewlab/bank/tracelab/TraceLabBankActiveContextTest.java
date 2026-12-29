@@ -10,7 +10,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.ApplicationContext;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -39,7 +38,7 @@ import static org.mockito.BDDMockito.given;
                 "interviewlab.trace-lab.fault-enabled=true"
         })
 @ActiveProfiles({"test", "trace-lab"})
-class TraceLabBankActiveContextTest {
+class TraceLabBankActiveContextTest extends com.interviewlab.bank.OfflineStorage {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -52,8 +51,6 @@ class TraceLabBankActiveContextTest {
     @MockBean
     private JdbcTemplate jdbcTemplate;
 
-    @MockBean
-    private StringRedisTemplate stringRedisTemplate;
 
     @MockBean
     @SuppressWarnings("unchecked")

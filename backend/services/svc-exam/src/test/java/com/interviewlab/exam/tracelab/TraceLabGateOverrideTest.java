@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles({"test", "trace-lab"})
-class TraceLabGateOverrideTest {
+class TraceLabGateOverrideTest extends com.interviewlab.exam.OfflineStorage {
 
     @Autowired
     private ApplicationContext context;

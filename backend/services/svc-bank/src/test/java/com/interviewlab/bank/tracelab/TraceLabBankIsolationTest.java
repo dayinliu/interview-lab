@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @ActiveProfiles("test")
-class TraceLabBankIsolationTest {
+class TraceLabBankIsolationTest extends com.interviewlab.bank.OfflineStorage {
 
     @Autowired
     private ApplicationContext context;

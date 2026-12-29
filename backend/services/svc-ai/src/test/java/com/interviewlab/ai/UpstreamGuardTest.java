@@ -24,11 +24,18 @@ class UpstreamGuardTest {
     /** 测试专用唯一资源名（Sentinel 规则表 JVM 全局，资源名隔离防用例互扰）。 */
     private final UpstreamGuard guard = new UpstreamGuard();
 
+    // Sentinel 按整段时间分桶。避开桶末端，防止冷启动时同一批请求跨桶。
+    @org.junit.jupiter.api.BeforeEach
+    void alignStatisticsWindow() throws InterruptedException {
+        long remaining = 10000 - System.currentTimeMillis() % 10000;
+        if (remaining < 1500) Thread.sleep(remaining + 10);
+    }
+
     @Test
     void should_block_with_upstream_exception_after_error_ratio_exceeded() {
         String resource = "test-breaker-open-" + System.nanoTime();
-        // 窗口 2s / 最小 4 次 / 阈值 50% / 恢复 1s——4 次中 2 次失败即达 50%
-        guard.registerRule(resource, 0.5, 2000, 4, 1);
+        // 窗口 10s / 最小 4 次 / 阈值 50% / 恢复 1s——4 次中 2 次失败即达 50%
+        guard.registerRule(resource, 0.5, 10000, 4, 1);
 
         assertThat(callOk(guard, resource)).isEqualTo("ok");
         assertThat(callFail(guard, resource)).isEqualTo("fail");
@@ -44,7 +51,7 @@ class UpstreamGuardTest {
     @Test
     void should_not_count_client_abort_as_upstream_failure() {
         String resource = "test-breaker-abort-" + System.nanoTime();
-        guard.registerRule(resource, 0.5, 2000, 4, 1);
+        guard.registerRule(resource, 0.5, 10000, 4, 1);
 
         // 3 次客户端中断（业务上=取消上游）不计数 → 第 4 次成功调用仍放行
         for (int i = 0; i < 3; i++) {
@@ -62,7 +69,7 @@ class UpstreamGuardTest {
     @Test
     void should_half_open_and_recover_after_recover_window() throws InterruptedException {
         String resource = "test-breaker-half-open-" + System.nanoTime();
-        guard.registerRule(resource, 0.5, 1000, 2, 1);
+        guard.registerRule(resource, 0.5, 10000, 2, 1);
 
         assertThat(callFail(guard, resource)).isEqualTo("fail");
         assertThat(callFail(guard, resource)).isEqualTo("fail");
@@ -80,7 +87,7 @@ class UpstreamGuardTest {
     @Test
     void should_reopen_when_half_open_probe_fails() throws InterruptedException {
         String resource = "test-breaker-probe-fail-" + System.nanoTime();
-        guard.registerRule(resource, 0.5, 1000, 2, 1);
+        guard.registerRule(resource, 0.5, 10000, 2, 1);
 
         assertThat(callFail(guard, resource)).isEqualTo("fail");
         assertThat(callFail(guard, resource)).isEqualTo("fail");
