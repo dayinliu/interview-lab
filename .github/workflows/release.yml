@@ -1,0 +1,93 @@
+name: Release verified images
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Verify and release run ID for a tested version tag
+        required: true
+        type: string
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      - name: Check tag, source and both verification jobs
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ $RUN_ID =~ ^[0-9]+$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          jq -e '.path==".github/workflows/verify.yml" and .event=="push"' <<< "$run"
+          tag=$(jq -r .head_branch <<< "$run")
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" |
+            jq -e '[.jobs[] | select(.conclusion=="success") | .name] | contains(["backend","frontend"])'
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(jq -r .head_sha <<< "$run")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.source.outputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "${{ steps.source.outputs.sha }}"
+          git merge-base --is-ancestor HEAD origin/main
+
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: services
+          path: backend
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: frontend
+          path: web/dist
+      - name: Publish tested images and record digests
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          images=()
+          flags=(--provenance=false --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$(git rev-parse HEAD)")
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cp frontend/{Dockerfile,nginx.conf} web/
+          for svc in gateway svc-user svc-bank svc-learning svc-exam svc-ai svc-admin frontend; do
+            repo="ghcr.io/$GITHUB_REPOSITORY/$svc"
+            tag="$repo:$VERSION"
+            images+=("$tag")
+            if [[ $svc == frontend ]]; then
+              docker build "${flags[@]}" --target ci -t "$tag" web
+            else
+              module="services/$svc"
+              if [[ $svc == gateway ]]; then module=gateway; fi
+              docker build "${flags[@]}" -t "$tag" -f deploy/Dockerfile.service --build-arg MODULE_PATH="$module" .
+            fi
+            for delay in 0 5 15; do
+              sleep "$delay"
+              if docker push "$tag"; then break; fi
+              if [[ $delay == 15 ]]; then exit 1; fi
+            done
+            docker image inspect "$tag" --format '{{index .RepoDigests 0}}' >> images.txt
+          done
+          cat images.txt >> "$GITHUB_STEP_SUMMARY"
+          docker save "${images[@]}" | gzip -1 > images.tar.gz
+          sha256sum images.tar.gz > SHA256SUMS
+          gh release create "$VERSION" --verify-tag --title "$VERSION" \
+            --notes "Source: $(git rev-parse HEAD)" images.tar.gz images.txt SHA256SUMS
