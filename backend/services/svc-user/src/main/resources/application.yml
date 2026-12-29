@@ -83,6 +83,12 @@ v2:
       enabled: true
       register-per-minute: 10
       login-per-minute: 20
+    bootstrap-admin:
+      # 默认管理员引导（凭据红线：真实密码仅经服务器本地 .env / CI Secrets 注入，留空则跳过；
+      # 兼容 BOOTSTRAP_ADMIN_PASSWORD 与旧 ADMIN_PASSWORD 环境变量）
+      username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
+      password: ${BOOTSTRAP_ADMIN_PASSWORD:${ADMIN_PASSWORD:}}
+      nickname: ${BOOTSTRAP_ADMIN_NICKNAME:系统管理员}
 
 management:
   endpoints:

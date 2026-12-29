@@ -25,6 +25,8 @@ public class UserServiceProperties {
 
     private final RateLimit rateLimit = new RateLimit();
 
+    private final BootstrapAdmin bootstrapAdmin = new BootstrapAdmin();
+
     public boolean isRegisterEnabled() {
         return registerEnabled;
     }
@@ -39,6 +41,10 @@ public class UserServiceProperties {
 
     public RateLimit getRateLimit() {
         return rateLimit;
+    }
+
+    public BootstrapAdmin getBootstrapAdmin() {
+        return bootstrapAdmin;
     }
 
     /** 微信 mock 扫码配置。 */
@@ -112,6 +118,46 @@ public class UserServiceProperties {
 
         public void setLoginPerMinute(int loginPerMinute) {
             this.loginPerMinute = loginPerMinute;
+        }
+    }
+
+    /**
+     * 启动时默认管理员引导配置（凭据红线：真实密码仅经服务器本地 .env / CI Secrets 注入，
+     * 严禁提交入库；password 为空时跳过引导）。
+     */
+    public static class BootstrapAdmin {
+
+        /** 管理员登录名（默认 admin）。 */
+        private String username = "admin";
+
+        /** 管理员明文密码（空或纯空白则不执行引导；严禁写日志）。 */
+        private String password = "";
+
+        /** 管理员默认昵称（首次创建时使用）。 */
+        private String nickname = "系统管理员";
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+
+        public String getNickname() {
+            return nickname;
+        }
+
+        public void setNickname(String nickname) {
+            this.nickname = nickname;
         }
     }
 }
