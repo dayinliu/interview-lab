@@ -23,6 +23,11 @@ import com.interviewlab.common.web.BizException;
 import com.interviewlab.common.web.ErrorCode;
 import com.interviewlab.common.web.PageReq;
 import com.interviewlab.common.web.PageVO;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -30,6 +35,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Collectors;
 
 /**
@@ -48,6 +58,8 @@ public class QuestionQueryService {
     /** B6 随机抽题单次上限（防 ORDER BY RAND 全表扫描被滥用）。 */
     static final int RANDOM_MAX = 50;
 
+    private static final Logger log = LoggerFactory.getLogger(QuestionQueryService.class);
+
     private final QuestionMapper questionMapper;
     private final QuestionTagMapper questionTagMapper;
     private final CategoryMapper categoryMapper;
@@ -55,11 +67,24 @@ public class QuestionQueryService {
     private final TagMapper tagMapper;
     private final TaxonomyService taxonomyService;
     private final BriefAssembler briefAssembler;
+    private final boolean viewCountAsync;
+    private final ConcurrentHashMap<Long, LongAdder> pendingViews = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService viewFlushExecutor;
 
     public QuestionQueryService(QuestionMapper questionMapper, QuestionTagMapper questionTagMapper,
                                 CategoryMapper categoryMapper, KnowledgeNodeMapper knowledgeNodeMapper,
                                 TagMapper tagMapper, TaxonomyService taxonomyService,
                                 BriefAssembler briefAssembler) {
+        this(questionMapper, questionTagMapper, categoryMapper, knowledgeNodeMapper,
+                tagMapper, taxonomyService, briefAssembler, false);
+    }
+
+    @Autowired
+    public QuestionQueryService(QuestionMapper questionMapper, QuestionTagMapper questionTagMapper,
+                                CategoryMapper categoryMapper, KnowledgeNodeMapper knowledgeNodeMapper,
+                                TagMapper tagMapper, TaxonomyService taxonomyService,
+                                BriefAssembler briefAssembler,
+                                @Value("${v2.bank.view-count-async:true}") boolean viewCountAsync) {
         this.questionMapper = questionMapper;
         this.questionTagMapper = questionTagMapper;
         this.categoryMapper = categoryMapper;
@@ -67,6 +92,51 @@ public class QuestionQueryService {
         this.tagMapper = tagMapper;
         this.taxonomyService = taxonomyService;
         this.briefAssembler = briefAssembler;
+        this.viewCountAsync = viewCountAsync;
+        if (viewCountAsync) {
+            this.viewFlushExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "bank-view-count-flush");
+                t.setDaemon(true);
+                return t;
+            });
+            this.viewFlushExecutor.scheduleWithFixedDelay(this::flushPendingViews, 1, 1, TimeUnit.SECONDS);
+        } else {
+            this.viewFlushExecutor = null;
+        }
+    }
+
+    @PreDestroy
+    void shutdownViewFlush() {
+        if (viewFlushExecutor != null) {
+            viewFlushExecutor.shutdown();
+            try {
+                viewFlushExecutor.awaitTermination(5, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        flushPendingViews();
+    }
+
+    void flushPendingViews() {
+        if (pendingViews.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Long, LongAdder> entry : pendingViews.entrySet()) {
+            long delta = entry.getValue().sumThenReset();
+            if (delta <= 0) {
+                continue;
+            }
+            try {
+                questionMapper.update(null, new LambdaUpdateWrapper<Question>()
+                        .eq(Question::getId, entry.getKey())
+                        .setSql("view_count = view_count + {0}", delta));
+            } catch (Exception e) {
+                entry.getValue().add(delta);
+                log.warn("[Bank] 异步刷写 view_count 失败，已回滚增量等待重试: qid={}, delta={}",
+                        entry.getKey(), delta, e);
+            }
+        }
     }
 
     /**
@@ -135,9 +205,13 @@ public class QuestionQueryService {
         if (question == null || question.getStatus() == null || question.getStatus() != 1) {
             throw new BizException(ErrorCode.B3101);
         }
-        questionMapper.update(null, new LambdaUpdateWrapper<Question>()
-                .eq(Question::getId, id)
-                .setSql("view_count = view_count + 1"));
+        if (viewCountAsync) {
+            pendingViews.computeIfAbsent(id, k -> new LongAdder()).increment();
+        } else {
+            questionMapper.update(null, new LambdaUpdateWrapper<Question>()
+                    .eq(Question::getId, id)
+                    .setSql("view_count = view_count + 1"));
+        }
         question.setViewCount(question.getViewCount() == null ? 1 : question.getViewCount() + 1);
         return toDetail(question);
     }
