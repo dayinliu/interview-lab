@@ -1,4 +1,4 @@
-# gateway-service :8080（02 §3 端口与路由，项目规范）
+# gateway-service :8080（02 §3 端口与路由，v2.0.0-frozen）
 # 凭据红线（03 §7）：JWT_SECRET 等一律环境变量注入，仓库内零真实值。
 server:
   port: ${HTTP_PORT:8080}
@@ -11,22 +11,22 @@ spring:
     web-application-type: reactive
   config:
     # Nacos 配置中心可选启用：optional: 前缀保证离线启动不阻断（02 §5）；
-    # group 显式 INTERVIEW_LAB_GROUP（rev-arch R1：与 6 个 svc-* 的 config.import 变量名/分组统一）
+    # group 显式 V2_GROUP（rev-arch R1：与 6 个 svc-* 的 config.import 变量名/分组统一）
     import:
-      - optional:nacos:common.yaml?group=INTERVIEW_LAB_GROUP
-      - optional:nacos:gateway.yaml?group=INTERVIEW_LAB_GROUP
+      - optional:nacos:common.yaml?group=V2_GROUP
+      - optional:nacos:gateway.yaml?group=V2_GROUP
   cloud:
     nacos:
       discovery:
         enabled: ${NACOS_DISCOVERY_ENABLED:true}   # 离线开发置 false
         server-addr: ${NACOS_ADDR:localhost:8848}  # 与 svc-* 统一变量名（rev-arch R1）
         namespace: ${NACOS_NAMESPACE:}             # 空 = public，Nacos standalone 唯一默认 ns
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
       config:
         enabled: ${NACOS_CONFIG_ENABLED:false}
         server-addr: ${NACOS_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
     sentinel:
       # 默认开启（rev-arch R1：保证 SentinelGatewayConfig 离线默认规则随启动生效）；
       # dashboard 地址默认空 = 不连控制台（可选 compose profile: ops 拉起后注入）
@@ -96,9 +96,7 @@ management:
         enabled: true
 
 # JSON 行控制台日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
-# traceId 由 TraceIdGlobalFilter 写入 exchange，uid 由鉴权后的透传链路（M2+ 接入）注入；
-# swTraceId 键保留（M0-2，08 §4）：WebFlux 不落 MDC（防 Netty 线程池残留），
-# 真实值由 TraceAccessLogGlobalFilter 的访问日志行携带（op/status/costMs/traceId/swTraceId）
+# traceId 由 TraceIdGlobalFilter 写入 exchange，uid 由鉴权后的透传链路（M2+ 接入）注入
 logging:
   pattern:
     console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","swTraceId":"%X{swTraceId:--}","msg":"%msg"}%n'
@@ -125,7 +123,7 @@ springdoc:
       - name: admin-service
         url: /api/admin/v3/api-docs
 
-lab:
+v2:
   security:
     jwt:
       # HS256 共享密钥（02 §4，仅 gateway 与 svc-user）；为空或长度不足 32 字节 → 启动 fail-fast

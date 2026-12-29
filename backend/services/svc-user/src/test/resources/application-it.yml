@@ -1,0 +1,44 @@
+# svc-user L2 集成测试配置（it profile，06 §3）：
+# - 库策略沿用 1.0 backend/src/test/resources/application-test.yml 本机数据源模式
+#   （本机 MySQL 自动建库零残留）：测试库 v2t_ 前缀（v2t_user），与主库物理隔离；
+#   createDatabaseIfNotExist=true 自动建库，schema 幂等建表。
+# - 数据源默认指向 v2 MySQL 标准端口 3307（02 §11：避让 1.0 的 3306），
+#   凭据经环境变量注入（deploy/v2/scripts/dev-test-env-up.cmd 拉起的 scratch 栈默认值）；
+#   测试值随仓库入库不违 03 §7 红线（非生产凭据，M0-1 已有先例）。
+# - Redis 为 L2 必需（jti 黑名单/微信票据/限流计数），指向 scratch Redis 6379。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/v2t_user?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:v2-local-test}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/v2_user_schema.sql   # 04 §3.1 DDL 幂等建表
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 0
+      timeout: 2000
+
+v2:
+  security:
+    jwt:
+      secret: unit-test-secret-0123456789abcdef-UNIT-TEST-ONLY
+      access-ttl-seconds: 7200
+      refresh-ttl-seconds: 604800
+  user:
+    register-enabled: true
+    wechat:
+      mock-enabled: true
+
+logging:
+  level:
+    root: INFO

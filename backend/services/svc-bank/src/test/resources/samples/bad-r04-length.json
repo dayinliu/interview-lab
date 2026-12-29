@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "collections",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "collections",
+      "title": "测试 R04 命中的标题是什么？",
+      "difficulty": 2,
+      "frequency": 2,
+      "quickAnswer": "太短了。",
+      "deepAnalysis": "不足三百字的深度解析。",
+      "followUps": [
+        {
+          "question": "这个机制在工程上怎么落地？",
+          "hint": "给出落地步骤与验证方式。"
+        }
+      ],
+      "knowledgeSlug": "hashmap",
+      "codeExample": "```java\\nint a = 1;\\n```"
+    }
+  ]
+}

@@ -336,6 +336,30 @@ class GatewayAuthSliceTest {
                 .isEqualTo("1");
     }
 
+    // ==================== 入站 XFF 净化（rev-sec R1 F1） ====================
+
+    /** 客户端伪造 X-Forwarded-For 首跳必须在网关被剥离，下游读到网关重写的真实 remoteAddr。 */
+    @Test
+    void should_strip_forged_xff_and_rewrite_with_real_remote_addr() {
+        Map<String, Object> headers = echoHeaders(forwardAndGetEcho("/api/bank/positions",
+                null, "X-Forwarded-For", "6.6.6.6, 7.7.7.7"));
+        Object xff = headers.get("x-forwarded-for");
+        assertThat(String.valueOf(xff))
+                .as("伪造 XFF（6.6.6.6/7.7.7.7）不得透传下游")
+                .doesNotContain("6.6.6.6")
+                .doesNotContain("7.7.7.7");
+        assertThat(String.valueOf(xff))
+                .as("剥离后由 SCG 以真实 remoteAddr 重写为唯一一跳")
+                .isEqualTo("127.0.0.1");
+    }
+
+    /** 无伪造 XFF 的普通请求同样获得网关重写的单跳真实 IP（净化为无条件重写）。 */
+    @Test
+    void should_rewrite_xff_from_real_remote_addr_on_plain_request() {
+        Map<String, Object> headers = echoHeaders(forwardAndGetEcho("/api/bank/positions", null));
+        assertThat(headers.get("x-forwarded-for")).isEqualTo("127.0.0.1");
+    }
+
     // ==================== 路径规范化护栏（rev-sec R1 Blocking #1） ====================
 
     /**

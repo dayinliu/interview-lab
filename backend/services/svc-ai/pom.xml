@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  svc-ai：ai-service :8105，逻辑库 lab_ai，Redis db4（02 §2/§3/§9，项目规范）。
-  M0-1 空壳：可启动、可注册 Nacos、暴露 /actuator/health 与 /v3/api-docs；
-  AI 问答（SSE）/题目上下文注入/AI 模拟面试/评分报告/配额/上游代理自 M1+ 填充。
+  svc-ai：ai-service :8105，逻辑库 v2_ai，Redis db4（02 §2/§3/§9，v2.0.0-frozen）。
+  M5（impl-ai-ops）：AI 问答（SSE）/题目上下文注入/AI 模拟面试/评分报告/配额/上游代理
+  （05 §5.4.6 I1~I15 全契约）。DeepSeek 上游经 sentinel-core 熔断（02 §7：
+  异常比例 50%、半开探测，A5201 上游不可用）。
 
   说明（与 common-web 的 optional 约定配套）：starter-web / starter-validation
   由业务服务自行引入（common-web 内为 optional，绝不透传给 gateway）。
@@ -15,13 +16,22 @@
     <parent>
         <groupId>com.interviewlab</groupId>
         <artifactId>interview-lab-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>2.0.0-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>svc-ai</artifactId>
     <name>svc-ai</name>
-    <description>ai-service：AI 问答（SSE）/题目上下文/AI 模拟面试/评分报告/配额/上游代理（:8105, lab_ai）</description>
+    <description>ai-service：AI 问答（SSE）/题目上下文/AI 模拟面试/评分报告/配额/上游代理（:8105, v2_ai）</description>
+
+    <properties>
+        <!-- Sentinel 版本冻结（03 §2：Sentinel 1.8.6，SCA 2023.0.1.0 配套）。
+             svc-ai 仅需上游熔断核心（SphU/DegradeRule），直接依赖 sentinel-core
+             而非 spring-cloud-starter-alibaba-sentinel：starter 会拉起 transport/
+             metrics 线程与自动装配，离线切片与 IT 不需要（gateway 侧仍用 starter，
+             网关流控职责不在本服务）。 -->
+        <sentinel.version>1.8.6</sentinel.version>
+    </properties>
 
     <dependencies>
         <!-- Web（Servlet 栈）+ 参数校验（GlobalExceptionHandler 的 ConstraintViolation
@@ -56,7 +66,14 @@
             <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
         </dependency>
 
-        <!-- 服务间调用：Feign + LoadBalancer + 契约包（02 §6，ai→bank/ai→learning 只读） -->
+        <!-- 上游熔断核心（02 §7 svc-ai→DeepSeek 异常比例 50% + 半开探测；版本 03 §2 冻结） -->
+        <dependency>
+            <groupId>com.alibaba.csp</groupId>
+            <artifactId>sentinel-core</artifactId>
+            <version>${sentinel.version}</version>
+        </dependency>
+
+        <!-- 服务间调用：Feign + LoadBalancer + 契约包（02 §6，ai→bank/ai→learning 只读 + O7 审计归口） -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
@@ -118,6 +135,43 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- 单元测试（surefire）：排除 *IT，集成测试交给 failsafe（06 §1 四层体系，沿用 svc-user/svc-bank 配置） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*IT.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- 集成测试（failsafe）：L2 *IT 经 mvn verify 执行，失败即构建失败（06 §3）。
+                 版本显式冻结 3.2.5 与 interview-lab-parent 锁定的 surefire 同版；
+                 additionalClasspathElements 补回 target/classes（spring-boot repackage
+                 把业务类移入 BOOT-INF/classes 后 failsafe 类加载器不可见，同 svc-user/svc-bank 处理）；
+                 argLine 挂接父 POM prepare-agent 注入的 JaCoCo agent（append 模式），
+                 L1+L2 覆盖率合并进同一 jacoco.exec 参与本模块行覆盖统计。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>${maven-surefire-plugin.version}</version>
+                <configuration>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <additionalClasspathElements>
+                        <additionalClasspathElement>${project.build.outputDirectory}</additionalClasspathElement>
+                    </additionalClasspathElements>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

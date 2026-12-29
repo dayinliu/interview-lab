@@ -1,0 +1,125 @@
+name: Verify and release
+on:
+  pull_request:
+  push:
+    branches: [main, feat/v2-business]
+    tags: ['v*.*.*']
+    paths-ignore: ['docs/**', 'README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Shanghai
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: v2-local-test
+          MYSQL_ROOT_HOST: '%'
+          TZ: Asia/Shanghai
+        ports: ['3307:3306']
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s --health-timeout=4s --health-retries=20
+      redis:
+        image: redis:7.2-alpine
+        ports: ['6379:6379']
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - run: mvn -B -ntp -T 2 -f backend/pom.xml clean verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: services
+          path: |
+            backend/gateway/target/*.jar
+            backend/services/*/target/*.jar
+          if-no-files-found: error
+          retention-days: 2
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run type-check
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend
+          path: frontend/dist
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/download-artifact@v4
+        with:
+          name: services
+          path: backend
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend
+          path: web/dist
+      - name: Publish tested images and record digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          images=()
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cp frontend/{Dockerfile,nginx.conf} web/
+          for svc in gateway svc-user svc-bank svc-learning svc-exam svc-ai svc-admin frontend; do
+            repo="ghcr.io/$GITHUB_REPOSITORY/$svc"
+            tag="$repo:$GITHUB_REF_NAME"
+            images+=("$tag")
+            if [[ $svc == frontend ]]; then
+              docker build --target ci -t "$tag" web
+            else
+              module="services/$svc"
+              if [[ $svc == gateway ]]; then module=gateway; fi
+              docker build -t "$tag" -f deploy/Dockerfile.service --build-arg MODULE_PATH="$module" .
+            fi
+            docker push "$tag"
+            docker image inspect "$tag" --format '{{index .RepoDigests 0}}' >> images.txt
+          done
+          cat images.txt >> "$GITHUB_STEP_SUMMARY"
+          docker save "${images[@]}" | gzip -1 > images.tar.gz
+          sha256sum images.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "Source: $GITHUB_SHA" images.tar.gz images.txt SHA256SUMS

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  svc-user：user-service :8101，逻辑库 lab_user，Redis db0（02 §2/§3/§9，项目规范）。
+  svc-user：user-service :8101，逻辑库 v2_user，Redis db0（02 §2/§3/§9，v2.0.0-frozen）。
   M0-1 空壳：可启动、可注册 Nacos、暴露 /actuator/health 与 /v3/api-docs；
   注册/登录/双 Token/用户管理等业务自 M1+ 里程碑逐步填充。
 
@@ -15,13 +15,13 @@
     <parent>
         <groupId>com.interviewlab</groupId>
         <artifactId>interview-lab-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>2.0.0-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>svc-user</artifactId>
     <name>svc-user</name>
-    <description>user-service：注册/账密登录/微信 mock 登录/双 Token/退出黑名单/用户管理（:8101, lab_user）</description>
+    <description>user-service：注册/账密登录/微信 mock 登录/双 Token/退出黑名单/用户管理（:8101, v2_user）</description>
 
     <dependencies>
         <!-- Web（Servlet 栈）+ 参数校验（GlobalExceptionHandler 的 ConstraintViolation
@@ -99,6 +99,14 @@
             <artifactId>common-redis</artifactId>
         </dependency>
 
+        <!-- BCrypt（04 §6.1：1.0 密文原样迁移、登录算法兼容）。
+             仅引 spring-security-crypto 独立包：无 Security 过滤链自动装配，
+             认证统一由 gateway JwtAuth + UserContext 承担（02 §4），服务端不做 Spring Security。 -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
         <!-- API 文档（springdoc 2.3.0，03 §8：gateway /docs 聚合本服务 /v3/api-docs） -->
         <dependency>
             <groupId>org.springdoc</groupId>
@@ -118,6 +126,99 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- 单元测试（surefire）：排除 *IT，集成测试交给 failsafe（06 §1 四层体系，沿用 1.0 配置） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*IT.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- 集成测试（failsafe）：L2 *IT 经 mvn verify 执行，失败即构建失败（06 §3）。
+                 版本显式冻结 3.2.5（与 interview-lab-parent 锁定的 surefire 同版，避免未钉版本
+                 解析到 3.7.0 新 provider 与 spring-test 6.1 的注解元数据不兼容）。
+                 additionalClasspathElements 补回 target/classes：failsafe 运行于 package
+                 之后，模块 artifact 已被 spring-boot repackage 替换为 fat jar（业务类在
+                 BOOT-INF/classes 下对测试类加载器不可见），注解 Class 属性与组件扫描会
+                 因缺类而失败——恢复 classes 目录即可（fat jar 根无 com.interviewlab 类，无遮蔽）。
+                 argLine 挂接父 POM prepare-agent 注入的 JaCoCo agent（append 模式），
+                 L1+L2 覆盖率合并进同一 jacoco.exec 参与本模块行覆盖门禁。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>${maven-surefire-plugin.version}</version>
+                <configuration>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <additionalClasspathElements>
+                        <additionalClasspathElement>${project.build.outputDirectory}</additionalClasspathElement>
+                    </additionalClasspathElements>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- JaCoCo（06 §1 L1 门禁）：verify 阶段重出含 L2 的最终报告，
+                 并对 com.interviewlab.user.* 业务包执行 ≥80% 行覆盖门禁（任务约束：svc-user 行覆盖率 ≥80%）。
+                 装配胶水（config/Properties）与 MyBatis 动态代理（mapper）、实体存取器不参与门禁。 -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>report-final</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check-coverage-user</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/*AutoConfiguration.class</exclude>
+                                <exclude>**/*Properties.class</exclude>
+                                <exclude>com/interviewlab/user/config/**</exclude>
+                                <exclude>com/interviewlab/user/mapper/**</exclude>
+                                <exclude>com/interviewlab/user/entity/**</exclude>
+                            </excludes>
+                            <rules>
+                                <rule>
+                                    <element>PACKAGE</element>
+                                    <includes>
+                                        <include>com.interviewlab.user.controller</include>
+                                        <include>com.interviewlab.user.admin</include>
+                                        <include>com.interviewlab.user.internal</include>
+                                        <include>com.interviewlab.user.service</include>
+                                        <include>com.interviewlab.user.integration</include>
+                                        <include>com.interviewlab.user.dto</include>
+                                    </includes>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

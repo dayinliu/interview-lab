@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "redis",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "redis",
+      "title": "缓存穿透、击穿、雪崩分别是什么？分别怎么防护？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "穿透：查询根本不存在的数据，请求直达数据库——用空值缓存与布隆过滤器拦截；击穿：单个热点 key 失效瞬间大量请求压库——用互斥重建或逻辑过期；雪崩：大批 key 同时失效或缓存实例宕机——用随机化过期时间、多级缓存与集群高可用兜底。",
+      "deepAnalysis": "三者成因不同要分开治理。穿透的特征是数据在缓存和数据库都不存在，攻击者或前端异常参数会让每次请求都穿过缓存打库：防护一是把空结果也缓存（短 TTL，比如几十秒），把「不存在」变成可缓存的结论；二是在缓存前加布隆过滤器，把全量存在的 key 预载，判定不存在直接拒绝，判定存在才继续（布隆过滤器有误判率只会放行假阳性，不会误杀真数据）。击穿是某个高并发热点 key 到期失效的瞬时窗口，全部请求同时回源：方案一是互斥重建，用分布式锁或单线程队列保证同一时刻只有一个请求查库重建缓存，其余等待；方案二是逻辑过期，物理上永不过期，value 里带过期时间，发现过期后异步触发重建，读请求期间先返回旧值，代价是短暂不一致。雪崩是大面积失效：同一批预热 key 设相同 TTL 会在同一时刻集体过期，要在基础 TTL 上叠加随机抖动；缓存实例整体宕机则靠主从与哨兵/集群高可用、服务端限流降级与多级缓存（本地缓存挡第一波）兜底，把数据库保护在容量上限之内。",
+      "followUps": [
+        {
+          "question": "布隆过滤器为什么会有误判，怎么缓解？",
+          "hint": "多个 key 的哈希位碰撞导致假阳性；调大位数组与哈希个数降低误判率，或定期重建。"
+        },
+        {
+          "question": "逻辑过期和互斥重建怎么选？",
+          "hint": "强一致性要求高、重建快选互斥；可用性优先、允许短暂旧值选逻辑过期。"
+        }
+      ],
+      "caseStudy": "大促预热的一批商品详情缓存设了统一 30 分钟 TTL，活动开始半小时后整批同时过期，数据库 QPS 瞬时翻倍；修复是预热时给 TTL 加 0~300 秒随机抖动。",
+      "knowledgeSlug": "cache-problems",
+      "tags": [
+        "Redis",
+        "缓存",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "美团"
+      ],
+      "codeExample": "```java\nimport java.time.Duration;\n\n/** 空值缓存 + 随机 TTL 抖动（Jedis 语义演示，JDK 17 验证） */\npublic class CacheGuard {\n    private final redis.clients.jedis.Jedis jedis;\n\n    CacheGuard(redis.clients.jedis.Jedis jedis) { this.jedis = jedis; }\n\n    String get(String key) {\n        String v = jedis.get(key);\n        if (v != null) return v;\n        return null;   // 命中空值缓存（写路径已 put \"\" + 随机 TTL）时直接返回，不再穿透\n    }\n\n    void putWithJitter(String key, String value) {\n        long ttl = 1800 + java.util.concurrent.ThreadLocalRandom.current().nextLong(300);\n        jedis.psetex(key, Duration.ofSeconds(ttl).toMillis(), value);\n    }\n}\n```"
+    },
+    {
+      "position": "java",
+      "categorySlug": "redis",
+      "title": "Redis 的 RDB 和 AOF 两种持久化方式各有什么优缺点？混合持久化是怎么回事？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "RDB 定期全量快照：文件紧凑恢复快，但两次快照之间的数据会随宕机丢失；AOF 追加每条写命令：丢失窗口小（everysec 最多 1 秒），但文件大恢复慢。4.0 起混合持久化在 AOF 重写时把全量以 RDB 格式写入、增量仍为命令，兼得两者。",
+      "deepAnalysis": "RDB 有 save 规则触发与 bgsave 两种：bgsave 由主进程 fork 子进程执行，借助操作系统的写时复制，父进程继续处理写请求，子进程遍历内存生成紧凑的二进制快照；优点是恢复速度快、文件小、对主流程影响集中在 fork 瞬间（页表复制），缺点是两次快照之间宕机丢失的数据量不可控，fork 在大内存实例上可能有可感知的瞬时停顿。AOF 把每条写命令追加进缓冲区再按 appendfsync 策略刷盘：always 每条刷最安全但吞吐低，everysec 每秒刷是默认折中（最多丢 1 秒），no 交给操作系统最不可控；AOF 文件持续增长靠重写压缩——根据当前内存状态生成等价的最小命令集，重写同样走 fork + 写时复制，期间的写命令同时写入新旧两个缓冲区。Redis 4.0 的混合持久化针对「恢复快且丢失少」：开启 aof-use-rdb-preamble 后，AOF 重写文件头部是 RDB 全量、尾部是增量 AOF 命令，加载时先解析 RDB 再重放增量，恢复速度接近 RDB 而丢失窗口保持 AOF 的秒级。纯缓存场景可以完全关闭持久化；有数据可靠性要求时用 everysec 加混合持久化。",
+      "followUps": [
+        {
+          "question": "bgsave 期间大量写会发生什么？",
+          "hint": "写时复制导致内存最多翻倍增长，要监控内存并避免在高峰触发 bgsave/重写。"
+        },
+        {
+          "question": "AOF 重写期间有写请求会丢数据吗？",
+          "hint": "不会，重写期间新写命令同时写入 AOF 与重写缓冲区，完成后原子替换文件。"
+        }
+      ],
+      "versionDiff": "Redis 4.0 引入混合持久化（aof-use-rdb-preamble）；7.0 用 Multi-Part AOF 把基础与增量拆为多文件，重写不再整文件复制。",
+      "knowledgeSlug": "persistence",
+      "relatedKnowledge": [
+        "redis-datatypes"
+      ],
+      "tags": [
+        "Redis",
+        "持久化"
+      ],
+      "codeExample": "```bash\n# 持久化配置观测（redis.conf 关键项，Redis 7 口径）\nCONFIG GET save                    # bgsave 触发规则\nCONFIG GET appendonly              # AOF 开关\nCONFIG GET aof-use-rdb-preamble    # 混合持久化（4.0+）\nBGREWRITEAOF                       # 手动触发 AOF 重写\n```"
+    }
+  ]
+}

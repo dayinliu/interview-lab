@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "vue3",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "vue3",
+      "knowledgeSlug": "reactivity",
+      "title": "Vue 3 的响应式系统是怎么实现的？和 Vue 2 的 Object.defineProperty 相比有什么区别？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "Vue 3 用 Proxy 代理整个对象，在 get 里收集依赖、set 里触发更新，天然支持新增/删除属性、数组索引和 length，还有 Map/Set；Vue 2 靠 defineProperty 递归劫持已有属性，需要 $set、数组方法重写等补丁，且初始化时全量递归，大对象开销大。",
+      "deepAnalysis": "Vue 3 响应式核心是 reactive() 基于 Proxy 的 track/trigger 机制：读取属性时 track 把当前生效的 effect（组件渲染或 computed）登记进 targetMap（按对象→属性组织的依赖桶），写入时 trigger 取出依赖执行。ref 用于原始值包装，访问 .value 时完成依赖收集。与 Vue 2 的差异：① 拦截能力——defineProperty 无法感知属性新增/删除与数组直接索引赋值，Vue 2 被迫提供 $set/$delete 并重写七个数组方法（push/pop/shift/unshift/splice/sort/reverse）；Proxy 的 trap 机制覆盖属性增删、数组索引与 length 等全部拦截场景（Vue 3 按需使用其中若干）；② 时机——Vue 2 初始化递归劫持整棵数据树，Vue 3 Proxy 是惰性代理，访问到才转换深层对象，初始化更快；③ 原生支持 Map/Set；④ effect 调度与依赖清理更精确，配合组件级更新减少无谓渲染。边界：解构 reactive 对象会失去响应性（需 toRefs）；Proxy 无法代理原始值，故有 ref；Vue 2 的「运行期新增属性视图不更新」问题在 Vue 3 中天然不存在。",
+      "caseStudy": "迁移一个 Vue 2 列表页到 Vue 3 时，原先大量 $set 都可以删掉，直接对数组元素整体赋值即触发更新，代码可读性明显提升。",
+      "codeExample": "```js\nimport { reactive, watchEffect } from 'vue'\nconst state = reactive({ list: [] })\nstate.list[0] = { id: 1 }        // Vue 3 直接生效；Vue 2 需 $set\nstate.list.length = 0            // 同样可被侦测\nstate.extra = 'new'              // 新增属性无需 $set\nwatchEffect(() => console.log(state.extra))\n```",
+      "pitfalls": "误区：认为 Proxy 有性能陷阱所以 Vue 3 更慢（惰性代理通常更快）；reactive 解构后仍保持响应（实际会断开，需 toRefs）；混淆 ref 与 shallowRef 的深层追踪行为。",
+      "followUps": [
+        {
+          "question": "ref 和 reactive 怎么选？",
+          "hint": "单值/需要整体替换用 ref，对象聚合状态用 reactive；组合式函数返回用 toRefs 解构。"
+        },
+        {
+          "question": "watch 和 watchEffect 的区别？",
+          "hint": "watch 显式指定依赖可拿到旧值；watchEffect 自动收集依赖，立即执行一次。"
+        }
+      ],
+      "versionDiff": "Vue 2：defineProperty + $set + 数组方法重写；Vue 3（3.0+）：Proxy + track/trigger；Vue 3.4 重构了响应式系统（更高效的依赖触发与 computed 实现），3.5 引入 onWatcherCleanup 等细节 API。",
+      "relatedKnowledge": [
+        "composition-api",
+        "component-communicate"
+      ]
+    }
+  ]
+}

@@ -21,7 +21,7 @@ public class TraceIdGlobalFilter implements GlobalFilter, Ordered {
 
     public static final int ORDER = -300;
     public static final String HEADER = "X-Request-Id";
-    public static final String ATTR_TRACE_ID = "lab.traceId";
+    public static final String ATTR_TRACE_ID = "v2.traceId";
 
     private static final Pattern VALID_TRACE_ID = Pattern.compile("[0-9a-fA-F]{32}");
 

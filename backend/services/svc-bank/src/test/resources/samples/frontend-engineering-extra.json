@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "engineering",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "engineering",
+      "title": "前端工程化里 Vite 为什么快？它和传统打包器构建的差别在哪里？",
+      "difficulty": 2,
+      "frequency": 2,
+      "quickAnswer": "开发态 Vite 基于浏览器原生 ESM 按需编译：请求到哪个模块就即时转换哪个，无需整包打包，冷启动与热更新都是毫秒级；生产态用 Rollup 打包保证产物优化。传统打包器开发态也要全量预构建，项目越大启动越慢。",
+      "deepAnalysis": "Vite 的快分两个层面。开发态：把模块按原生 ESM 交给浏览器，浏览器按 import 关系逐个请求，Vite 的 dev server 拦截请求做即时转换（esbuild 转译 TS/JSX，速度比传统 JS 工具链快一个数量级），模块图按需增量参与，与项目规模解耦；依赖预构建（esbuild 把 CommonJS/UMD 的依赖统一转成 ESM 并合并请求，解决「泛滥的小模块请求」问题）只在首次或依赖变化时执行。热更新按模块粒度精确失效，借助 import.meta.hot 边界传播，改动一个组件只重编译该模块，秒级完成。生产态：Vite 用 Rollup 打包，受益于成熟的 tree-shaking 与代码分割生态；配置统一，开发与生产行为共享同一套插件接口。与传统打包器（Webpack）的本质差别是开发态是否需要打包：Webpack 需要先构建完整模块图再起服务，项目越大冷启动越慢、HMR 越迟钝；代价与权衡是 Vite 首次访问时按需编译可能造成请求瀑布，以及少量依赖兼容性需预构建配置兜底。周边能力：Vite 插件复用 Rollup 插件接口、内置 CSS 预处理与原子化代理支持，与框架脚手架（Vue/React 官方模板）已成默认组合。",
+      "followUps": [
+        {
+          "question": "依赖预构建解决了什么问题？",
+          "hint": "把 CJS/UMD 依赖转 ESM、合并碎模块请求，避免浏览器成百上千的小请求。"
+        },
+        {
+          "question": "esbuild 为什么快？",
+          "hint": "Go 编译实现、并行处理与高效的 AST 数据结构，比 JS 工具链少很多语言层开销。"
+        }
+      ],
+      "knowledgeSlug": "build-tools",
+      "tags": [
+        "工程化"
+      ]
+    }
+  ]
+}

@@ -15,7 +15,7 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
       - com.interviewlab.common.redis.RedisCommonAutoConfiguration
 
-lab:
+v2:
   security:
     jwt:
       secret: unit-test-secret-0123456789abcdef-UNIT-TEST-ONLY

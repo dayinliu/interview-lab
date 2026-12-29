@@ -29,6 +29,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class AdminServiceApplicationTest {
 
+    // M6 起上下文含业务 Bean（Service/Mapper）：离线切片以 @MockBean 桩掉存储边界
+    // （与 svc-user/svc-bank/svc-ai 离线切片同款，业务行为归 L2）
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.admin.mapper.AuditLogMapper auditLogMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.admin.mapper.SysConfigMapper sysConfigMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
+
     @Autowired
     private Environment environment;
 
@@ -49,7 +58,7 @@ class AdminServiceApplicationTest {
     void frozenPortAndServiceNameAreConfigured() {
         assertThat(frozenConfig().getProperty("server.port")).isEqualTo("8106");
         assertThat(environment.getProperty("spring.application.name")).isEqualTo("svc-admin");
-        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("INTERVIEW_LAB_GROUP");
+        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("V2_GROUP");
     }
 
     @Test

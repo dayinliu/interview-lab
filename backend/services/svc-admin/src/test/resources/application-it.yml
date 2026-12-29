@@ -1,0 +1,38 @@
+# svc-admin L2 集成测试配置（it profile，06 §3，与 svc-user/svc-bank/svc-ai 同范式）：
+# - 测试库 v2t_ops（createDatabaseIfNotExist 自动建库，schema 幂等建表 + 种子），
+#   与主库 v2_ops 物理隔离（06 §3 库策略 v2t_ 前缀）；
+# - 数据源默认指向 v2 scratch MySQL 标准端口 3307（v2-it-mysql），凭据为本地
+#   一次性 scratch 容器专用测试值（非生产凭据，M1 先例）；
+# - Redis 指向 scratch Redis 6379 的 db5 分区（02 §9 svc-admin 专属分区）；
+# - 聚合缓存关闭（ttl=0）保证驾驶舱对账断言直查确定性；
+# - 五服务 Feign 以 @MockBean 桩化（06 §3 跨服务交互必须桩化）。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/v2t_ops?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:v2-local-test}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/v2_ops_schema.sql   # 04 §3.6 DDL 幂等建表
+      data-locations: classpath:db/v2_ops_seed.sql       # 配置默认种子（INSERT IGNORE）
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 5
+      timeout: 2000
+
+v2:
+  admin:
+    cache-ttl-seconds: 0   # IT 直查（对账断言确定性）
+
+logging:
+  level:
+    root: INFO

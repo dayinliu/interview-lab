@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 错误码注册表 —— docs/03-技术约定与工程规范.md §3.4 全量 49 条（项目规范）。
+ * 错误码注册表 —— docs/v2/03-技术约定与工程规范.md §3.4 全量 49 条（v2.0.0-frozen）。
  *
  * <p>编码规则（03 §3.2，冻结）：成功恒为数字 {@code 0}；失败为「服务前缀 + 4 位数字」字符串。
  * 千位 = 类别（x1xx 参数/校验、x2xx 认证/权限、x3xx 资源不存在、x4xx 状态冲突、
@@ -101,6 +101,14 @@ public enum ErrorCode {
 
     public int getHttpStatus() {
         return httpStatus;
+    }
+
+    /**
+     * 是否限流/配额类（x51x，03 §3.2 类别 5 子类 1：U5101/G5101/A5101/A5102）。
+     * 该类错误响应统一追加 {@code Retry-After} 头（rev-arch R1 F-ARCH-02b）。
+     */
+    public boolean isRateLimitClass() {
+        return code.length() >= 4 && code.charAt(1) == '5' && code.charAt(2) == '1';
     }
 
     public String getDefaultMessage() {

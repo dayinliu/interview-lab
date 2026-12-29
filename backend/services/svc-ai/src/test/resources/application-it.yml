@@ -1,0 +1,35 @@
+# svc-ai L2 集成测试配置（it profile，06 §3，与 svc-user/svc-bank 同范式）：
+# - 测试库 v2t_ai（createDatabaseIfNotExist 自动建库，schema 幂等建表），
+#   与主库 v2_ai 物理隔离（06 §3 库策略 v2t_ 前缀）；
+# - 数据源默认指向 v2 scratch MySQL 标准端口 3307（dev-test-env-up.cmd 拉起的
+#   v2-it-mysql），凭据为本地一次性 scratch 容器专用测试值（非生产凭据，
+#   随仓库入库不违 03 §7 红线，M1 已有先例）；
+# - Redis 指向 scratch Redis 6379 的 db4 分区（02 §9 svc-ai 专属分区；
+#   IT 基座在用例前按 v2:ai:* 前缀复位，不复位他人分区）；
+# - DeepSeek 上游指向 IT 内嵌桩服务（@DynamicPropertySource 注入随机端口，
+#   06 §3「svc-ai 的 IT 桩 DeepSeek」）；熔断参数收紧供熔断演练 IT 触发。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: false
+      config:
+        enabled: false
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/v2t_ai?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:v2-local-test}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/v2_ai_schema.sql   # 04 §3.5 DDL 幂等建表
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: 4
+      timeout: 2000
+
+logging:
+  level:
+    root: INFO

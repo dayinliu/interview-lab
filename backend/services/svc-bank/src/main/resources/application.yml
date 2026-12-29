@@ -1,4 +1,4 @@
-# svc-bank（bank-service）:8102（02 §2/§3，项目规范）
+# svc-bank（bank-service）:8102（02 §2/§3，v2.0.0-frozen）
 # 凭据红线（03 §7）：DB 一律环境变量注入，仓库内零真实值。
 server:
   port: 8102
@@ -10,34 +10,135 @@ spring:
     # Nacos 配置中心可选启用：optional: 前缀保证离线启动不阻断（02 §5，
     # 本地默认用 jar 内本文件；namespace 空 = public，Nacos standalone 唯一默认 ns）
     import:
-      - optional:nacos:common.yaml?group=INTERVIEW_LAB_GROUP      # 公共配置（rev-arch R1：与 gateway 变量名/分组统一）
-      - optional:nacos:${spring.application.name}.yaml?group=INTERVIEW_LAB_GROUP
+      - optional:nacos:common.yaml?group=V2_GROUP      # 公共配置（rev-arch R1：与 gateway 变量名/分组统一）
+      - optional:nacos:${spring.application.name}.yaml?group=V2_GROUP
   cloud:
     nacos:
       discovery:
         enabled: ${NACOS_DISCOVERY_ENABLED:true}   # 离线开发置 false
         server-addr: ${NACOS_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}             # 勿硬写 dev：standalone 默认仅 public（空）
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
       config:
         enabled: ${NACOS_CONFIG_ENABLED:false}     # 与 gateway 一致：本地默认关
         server-addr: ${NACOS_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
   datasource:
     # 宿主机直连默认 localhost:3307（compose 内经 DB_HOST/DB_PORT 注入容器内 3306）
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/lab_bank?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/v2_bank?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
+  sql:
+    init:
+      # compose 首拉空库自愈建表（arch R1 F-ARCH-01，与 svc-user 同范式）：
+      # 04 §3.2 DDL 幂等 IF NOT EXISTS，测试资源 db/ 副本逐字同源（DdlSyncTest 防漂移）。
+      # 表已存在时为 no-op；后续 schema 演进需版本化迁移脚本（M3+ 决策）。
+      mode: always
+      schema-locations: classpath:db/v2_bank_schema.sql
   data:
     redis:
       # db1 = svc-bank 分区（热点题目详情/分类树/统计计数，02 §9；禁止跨 db 写）
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       database: 1
+
+# svc-bank 业务配置（07 §4.4/§5 词表配置化，冻结默认值；M6 起可迁 sys_config 接管）
+v2:
+  bank:
+    import:
+      # 07 §2.1 F3：单文件题数上限（对应 sys_config 键 import.max-questions-per-file）
+      max-questions-per-file: 100
+    qc:
+      # 07 §4.4 高频准入白名单（R05 依据；frequency=1 仅允许挂以下节点）：
+      # Java 32 节点 / 前端 24 节点，冻结默认值（01 §5 高频标签失真修复）
+      highfreq-whitelist:
+        java:
+          - data-types
+          - string
+          - oop
+          - exception
+          - list-set
+          - hashmap
+          - concurrent-hashmap
+          - queue-and-others
+          - thread-basics
+          - synchronized-lock
+          - volatile-jmm
+          - thread-pool
+          - aqs-cas
+          - threadlocal
+          - memory-areas
+          - class-loading
+          - gc-collectors
+          - tuning-troubleshooting
+          - index
+          - transaction-lock
+          - sql-optimization
+          - log-replication
+          - redis-datatypes
+          - persistence
+          - cache-problems
+          - distributed-lock-cluster
+          - ioc-aop
+          - bean-lifecycle
+          - spring-tx
+          - springboot-internals
+          - distributed-theory
+          - gateway-ratelimit
+        frontend:
+          - box-model-bfc
+          - flex-grid
+          - responsive
+          - types-scope
+          - prototype-closure
+          - event-loop
+          - this-context
+          - es6-features
+          - handwritten
+          - ts-type-system
+          - ts-generics-tools
+          - reactivity
+          - component-communicate
+          - composition-api
+          - router-pinia
+          - vue-performance
+          - browser-render
+          - browser-events
+          - http-https
+          - cache-storage
+          - frontend-security
+          - build-tools
+          - fe-performance
+          - handwriting
+      # 07 §5 R01 站点名词表（沿用 1.0 validate-seeds.js 口径；Stack Overflow
+      # 走引擎内建负向先行豁免 StackOverflowError 语境，故不列入本表）
+      site-words:
+        - 掘金
+        - CSDN
+        - 博客园
+        - 知乎
+        - 简书
+        - segmentfault
+        - infoq
+        - 面试鸭
+        - 牛客
+        - 小林coding
+        - JavaGuide
+        - LeetCode
+        - 力扣
+      # 07 §5 R07 版本断言前缀词表（同构模式：词 + 数字版本 + 移除|删除|废弃|弃用）
+      version-assert-words:
+        - JDK
+        - Java
+        - Spring Boot
+        - Vue
+        - Node
+        - React
+        - TypeScript
 
 management:
   endpoints:
@@ -52,8 +153,7 @@ management:
 logging:
   pattern:
     # JSON 行日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
-    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载；
-    # swTraceId 由 TraceIdFilter 经 SkyWalking toolkit 读取（M0-2，08 §4），未挂 Agent 时为 "-"
+    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载
     console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","swTraceId":"%X{swTraceId:--}","msg":"%msg"}%n'
   level:
     root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志

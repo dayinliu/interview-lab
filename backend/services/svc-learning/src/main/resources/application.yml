@@ -1,4 +1,4 @@
-# svc-learning（learning-service）:8103（02 §2/§3，项目规范）
+# svc-learning（learning-service）:8103（02 §2/§3，v2.0.0-frozen）
 # 凭据红线（03 §7）：DB 一律环境变量注入，仓库内零真实值。
 server:
   port: 8103
@@ -10,34 +10,51 @@ spring:
     # Nacos 配置中心可选启用：optional: 前缀保证离线启动不阻断（02 §5，
     # 本地默认用 jar 内本文件；namespace 空 = public，Nacos standalone 唯一默认 ns）
     import:
-      - optional:nacos:common.yaml?group=INTERVIEW_LAB_GROUP      # 公共配置（rev-arch R1：与 gateway 变量名/分组统一）
-      - optional:nacos:${spring.application.name}.yaml?group=INTERVIEW_LAB_GROUP
+      - optional:nacos:common.yaml?group=V2_GROUP      # 公共配置（rev-arch R1：与 gateway 变量名/分组统一）
+      - optional:nacos:${spring.application.name}.yaml?group=V2_GROUP
   cloud:
     nacos:
       discovery:
         enabled: ${NACOS_DISCOVERY_ENABLED:true}   # 离线开发置 false
         server-addr: ${NACOS_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}             # 勿硬写 dev：standalone 默认仅 public（空）
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
       config:
         enabled: ${NACOS_CONFIG_ENABLED:false}     # 与 gateway 一致：本地默认关
         server-addr: ${NACOS_ADDR:localhost:8848}
         namespace: ${NACOS_NAMESPACE:}
-        group: INTERVIEW_LAB_GROUP
+        group: V2_GROUP
   datasource:
     # 宿主机直连默认 localhost:3307（compose 内经 DB_HOST/DB_PORT 注入容器内 3306）
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/lab_learn?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/v2_learn?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
+  sql:
+    init:
+      # compose 首拉空库自愈建表（arch R1 F-ARCH-01，与 svc-bank 同范式）：
+      # 04 §3.3 DDL 幂等 IF NOT EXISTS，测试资源 db/ 副本逐字同源（DdlSyncTest 防漂移）。
+      mode: always
+      schema-locations: classpath:db/v2_learn_schema.sql
   data:
     redis:
-      # db2 = svc-learning 分区（今日复习队列缓存，02 §9；禁止跨 db 写）
+      # db2 = svc-learning 分区（今日复习队列缓存，02 §9；禁止跨 db 写）。
+      # M3 业务正确性不依赖缓存（队列直查 review_plan idx_queue），连接惰性建立。
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       database: 2
+
+# svc-learning 业务配置（05 契约数值收口；默认值=冻结契约，无需外部覆盖即合规）
+v2:
+  learning:
+    review-today-limit: 50     # L14 队列单次返回上限（05 §5.4.4 ≤50）
+    note-max-length: 5000      # L12 笔记长度上限（Bean Validation 同步约束）
+    radar-max-categories: 8    # L16 categoryRadar 聚合分类数上限
+    recent-favorites-limit: 5  # L17 recentFavorites ×5（05 契约）
+    route-progress-limit: 3    # L17 routeProgress ×3（05 契约）
+    l1-bank-scan-cap: 2000     # L1 上架题分页扫描总量上限（过滤先于分页；超量截断 WARN）
 
 management:
   endpoints:
@@ -52,8 +69,7 @@ management:
 logging:
   pattern:
     # JSON 行日志（rev-style R1）：ts/level/logger/traceId/uid/msg；
-    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载；
-    # swTraceId 由 TraceIdFilter 经 SkyWalking toolkit 读取（M0-2，08 §4），未挂 Agent 时为 "-"
+    # traceId 由 common-web TraceIdFilter 装载 MDC（gateway 注入 X-Request-Id，02 §12），uid 由 UserContextFilter 装载
     console: '{"ts":"%d{yyyy-MM-dd''T''HH:mm:ss.SSSXXX}","level":"%level","logger":"%logger{40}","traceId":"%X{traceId:-}","uid":"%X{uid:-}","swTraceId":"%X{swTraceId:--}","msg":"%msg"}%n'
   level:
     root: INFO   # 脱敏红线（03 §5）：密码/密文/JWT/openid/AI Key 一律不落日志

@@ -8,6 +8,7 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,27 +23,47 @@ import java.util.List;
  * 全局异常处理（Servlet 专属，经 SERVLET 条件装配）。
  *
  * <p>全部返回语义化 HTTP 状态码 + 统一 envelope（03 §3，禁止 200 假成功）：
- * {@link BizException} → 注册码对应状态；Bean Validation → 400 G0101 + 字段错误数组；
- * JSON 解析失败 → 400 G0102；兜底 {@link Exception} → 500 G9901（不泄露堆栈）。</p>
+ * {@link BizException} → 注册码对应状态（限流类 x51x 统一追加 {@code Retry-After}
+ * 响应头，rev-arch R1 F-ARCH-02b，与网关 Sentinel 429 响应头语义对齐）；
+ * Bean Validation → 400 G0101 + 字段错误数组；JSON 解析失败 → 400 G0102；
+ * 兜底 {@link Exception} → 500 G9901（不泄露堆栈）。</p>
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    /** 限流响应 Retry-After 默认秒数（固定窗口按分钟计，未显式携带时按 60 取整）。 */
+    static final long DEFAULT_RETRY_AFTER_SECONDS = 60;
+
     @ExceptionHandler(BizException.class)
     public ResponseEntity<Result<Object>> handleBiz(BizException e) {
         log.warn("[BizException] code={}, msg={}", e.getErrorCode().getCode(), e.getMessage());
-        return build(e.getErrorCode(), e.getMessage(), null);
+        ErrorCode code = e.getErrorCode();
+        if (code.isRateLimitClass()) {
+            // x51x 限流码统一带 Retry-After（显式携带优先，否则默认 60）
+            long retryAfter = e.getRetryAfterSeconds() != null
+                    ? e.getRetryAfterSeconds() : DEFAULT_RETRY_AFTER_SECONDS;
+            return ResponseEntity.status(code.getHttpStatus())
+                    .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
+                    .body(Result.fail(code, e.getMessage(), null));
+        }
+        return build(code, e.getMessage(), null);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Result<List<FieldErrorItem>>> handleValidation(MethodArgumentNotValidException e) {
-        List<FieldErrorItem> errors = e.getBindingResult().getFieldErrors().stream()
-                .map(fe -> new FieldErrorItem(fe.getField(), fe.getDefaultMessage()))
-                .toList();
-        log.warn("[Validation] G0101 字段错误 {} 项: {}", errors.size(), errors);
-        return build(ErrorCode.G0101, ErrorCode.G0101.getDefaultMessage(), errors);
+        return fieldErrors(e.getBindingResult(), "[Validation]");
+    }
+
+    /**
+     * 表单/查询参数绑定（@ModelAttribute + @Valid，如 A12 分页 PageReq）校验失败
+     * → 400 G0101 + 字段错误数组（rev-arch R1 F-ARCH-03：@Valid 分页校验生效）。
+     * {@link MethodArgumentNotValidException} 是其子类，由上方更具体的处理器优先接住。
+     */
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<Result<List<FieldErrorItem>>> handleBind(BindException e) {
+        return fieldErrors(e.getBindingResult(), "[Bind]");
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -92,6 +113,15 @@ public class GlobalExceptionHandler {
                 handler != null ? handler.getBeanType().getSimpleName() : "?",
                 e.getMessage(), e);
         return build(ErrorCode.G9901, ErrorCode.G9901.getDefaultMessage(), null);
+    }
+
+    private static ResponseEntity<Result<List<FieldErrorItem>>> fieldErrors(
+            org.springframework.validation.BindingResult bindingResult, String logTag) {
+        List<FieldErrorItem> errors = bindingResult.getFieldErrors().stream()
+                .map(fe -> new FieldErrorItem(fe.getField(), fe.getDefaultMessage()))
+                .toList();
+        log.warn("{} G0101 字段错误 {} 项: {}", logTag, errors.size(), errors);
+        return build(ErrorCode.G0101, ErrorCode.G0101.getDefaultMessage(), errors);
     }
 
     private static String lastPathSegment(ConstraintViolation<?> v) {

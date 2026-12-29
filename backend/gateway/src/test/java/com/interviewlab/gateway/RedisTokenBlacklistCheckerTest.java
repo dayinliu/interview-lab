@@ -30,7 +30,7 @@ class RedisTokenBlacklistCheckerTest {
     void should_return_true_when_jti_in_blacklist() {
         ReactiveStringRedisTemplate template = mock(ReactiveStringRedisTemplate.class);
         ReactiveValueOperations<String, String> ops = mockOps(template);
-        given(ops.get("lab:user:auth:blacklist:jti-1")).willReturn(Mono.just("1"));
+        given(ops.get("v2:user:auth:blacklist:jti-1")).willReturn(Mono.just("1"));
 
         assertThat(new RedisTokenBlacklistChecker(template).isBlacklisted("jti-1").block()).isTrue();
     }

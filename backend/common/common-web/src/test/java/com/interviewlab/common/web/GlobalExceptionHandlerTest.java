@@ -39,6 +39,68 @@ class GlobalExceptionHandlerTest {
         assertThat(resp.getBody().getMessage()).isEqualTo("请先登录后查看题目详情");
     }
 
+    // ---- 限流 x51x 统一 Retry-After（rev-arch R1 F-ARCH-02b） ----
+
+    /** U5101 → 429 + Retry-After 默认 60（未显式携带时按码默认）。 */
+    @Test
+    void should_add_default_retry_after_header_for_rate_limit_codes() {
+        ResponseEntity<Result<Object>> resp = handler.handleBiz(new BizException(ErrorCode.U5101));
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(resp.getBody().getCode()).isEqualTo("U5101");
+        assertThat(resp.getHeaders().getFirst("Retry-After")).isEqualTo("60");
+    }
+
+    /** G5101/A5102 同属 x51x：默认 Retry-After 一致（与网关 Sentinel 429 响应头语义对齐）。 */
+    @Test
+    void should_add_retry_after_for_gateway_and_ai_rate_limit_codes() {
+        assertThat(handler.handleBiz(new BizException(ErrorCode.G5101))
+                .getHeaders().getFirst("Retry-After")).isEqualTo("60");
+        assertThat(handler.handleBiz(new BizException(ErrorCode.A5102))
+                .getHeaders().getFirst("Retry-After")).isEqualTo("60");
+    }
+
+    /** 显式携带 retryAfterSeconds 时优先于默认值。 */
+    @Test
+    void should_honor_explicit_retry_after_seconds() {
+        ResponseEntity<Result<Object>> resp = handler.handleBiz(
+                new BizException(ErrorCode.U5101, "操作过于频繁", 30L));
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(resp.getHeaders().getFirst("Retry-After")).isEqualTo("30");
+    }
+
+    /** 非 x51x 码（如 A5201 上游不可用、G5301 降级）不追加 Retry-After。 */
+    @Test
+    void should_not_add_retry_after_for_non_rate_limit_codes() {
+        ResponseEntity<Result<Object>> resp = handler.handleBiz(new BizException(ErrorCode.G5301));
+        assertThat(resp.getHeaders().getFirst("Retry-After")).isNull();
+    }
+
+    // ---- 表单/查询参数绑定校验（rev-arch R1 F-ARCH-03：@Valid PageReq 生效路径） ----
+
+    /** @ModelAttribute + @Valid 校验失败（BindException，MethodArgumentNotValidException 的父类）→ 400 G0101 + 字段数组。 */
+    @Test
+    void should_map_bind_exception_to_g0101_with_field_errors() {
+        BeanPropertyBindingResult bindingResult =
+                new BeanPropertyBindingResult(new PageReq(0, 500), "pageReq");
+        jakarta.validation.Validator validator;
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            validator = factory.getValidator();
+        }
+        for (var violation : validator.validate(bindingResult.getTarget())) {
+            bindingResult.addError(new FieldError(
+                    bindingResult.getObjectName(), violation.getPropertyPath().toString(),
+                    violation.getMessage()));
+        }
+        assertThat(bindingResult.getFieldErrorCount()).isPositive();
+
+        ResponseEntity<Result<List<FieldErrorItem>>> resp =
+                handler.handleBind(new org.springframework.validation.BindException(bindingResult));
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp.getBody().getCode()).isEqualTo("G0101");
+        assertThat(resp.getBody().getData()).extracting(FieldErrorItem::field)
+                .contains("page", "size");
+    }
+
     @Test
     void should_map_4xx_conflict_biz_exception_to_409() {
         ResponseEntity<Result<Object>> resp = handler.handleBiz(new BizException(ErrorCode.L4101));

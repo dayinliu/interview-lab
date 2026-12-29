@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "spring",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "spring",
+      "title": "Spring Bean 的生命周期大致经历哪些阶段？常用扩展点分别在什么时机生效？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "实例化 → 属性注入 → Aware 回调 → BeanPostProcessor 前置 → 初始化（InitializingBean/自定义 init/@PostConstruct）→ BeanPostProcessor 后置（AOP 代理多在此生成）→ 使用 → 销毁回调。扩展点分初始化前、初始化、销毁三个窗口。",
+      "deepAnalysis": "完整链路：容器按 BeanDefinition 完成实例化（构造器或工厂方法）；populateBean 完成依赖注入（@Autowired 由 AutowiredAnnotationBeanPostProcessor 处理）；随后依次回调 BeanNameAware/BeanFactoryAware/ApplicationContextAware 等 Aware 接口，把容器内部组件交给 Bean；然后 BeanPostProcessor.postProcessBeforeInitialization 全量跑一遍；进入初始化：@PostConstruct（CommonAnnotationBeanPostProcessor 处理）→ InitializingBean.afterPropertiesSet → XML/注解指定的 init-method，顺序固定；再跑 BeanPostProcessor.postProcessAfterInitialization——Spring AOP 的代理对象就在这一步由 AbstractAutoProxyCreator 包装返回，所以容器里拿到的是代理；使用期之后容器关闭时销毁回调按 @PreDestroy → DisposableBean.destroy → 自定义 destroy-method 的顺序执行。高频考点是 BeanPostProcessor 与 AOP 的关系：事务的代理也在此生成，若在构造器里调用依赖方法会拿到 this 而非代理，@Transactional 不生效；@PostConstruct 在依赖注入完成后执行，此时才能安全使用注入的依赖。单例 Bean 默认容器启动时创建、容器销毁时销毁；原型 Bean 生命周期由调用方管理，容器不负责其销毁回调。",
+      "followUps": [
+        {
+          "question": "为什么在构造方法里注入的依赖是 null？",
+          "hint": "属性注入发生在实例化之后；构造器注入写法或 @PostConstruct 阶段才能拿到依赖。"
+        },
+        {
+          "question": "如何拿到代理对象而不是 this？",
+          "hint": "实现 AopContext.currentProxy()（需 exposeProxy）或 ApplicationContextAware 后从容器取 Bean。"
+        }
+      ],
+      "codeExample": "```java\nimport jakarta.annotation.PostConstruct;\nimport org.springframework.beans.factory.annotation.Autowired;\nimport org.springframework.stereotype.Component;\n\n/** 生命周期回调顺序演示：注入完成后 @PostConstruct 才执行（Boot 3.2 验证） */\n@Component\npublic class LifecycleBean {\n    @Autowired\n    private Collaborator collaborator;\n\n    public LifecycleBean() {\n        // 此处 collaborator 仍为 null：属性注入尚未发生\n        System.out.println(\"construct, collaborator=\" + collaborator);\n    }\n\n    @PostConstruct\n    public void ready() {\n        // 注入完成后的初始化窗口：可安全使用依赖\n        System.out.println(\"postConstruct, collaborator=\" + collaborator.name());\n    }\n}\n```",
+      "knowledgeSlug": "bean-lifecycle",
+      "tags": [
+        "Spring",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "阿里巴巴"
+      ]
+    },
+    {
+      "position": "java",
+      "categorySlug": "spring",
+      "title": "Spring 事务在哪些场景下会失效？为什么同类内部调用不生效？",
+      "difficulty": 3,
+      "frequency": 1,
+      "quickAnswer": "常见失效：同类 this 直调绕过代理、方法非 public、异常被吞或抛 checked 异常未配置回滚、传播行为误用、多线程调用、存储引擎不支持事务。根因多数是事务基于 AOP 代理实现，绕过代理即失效。",
+      "deepAnalysis": "声明式事务由 TransactionInterceptor 拦截代理方法调用实现：进入方法时按传播行为获取/创建事务，抛出符合回滚规则异常时回滚。同类内部调用 this.methodB() 直接走原始对象引用，不经过代理拦截器，methodB 上的 @Transactional 自然不生效——这是最高频的失效原因，解法有注入自身代理、AopContext.currentProxy() 或把方法拆到另一个 Bean。方法可见性：CGLIB 代理要求 public（protected/package 方法不拦截，JDK 8 默认 CGLIB 亦如此）。异常处理：默认只对 RuntimeException 和 Error 回滚，抛 IOException 这类受检异常默认提交，需 rollbackFor 指定；在事务方法内部 try-catch 吞掉异常后正常返回，事务同样不会回滚。传播行为：REQUIRED 复用当前事务，REQUIRES_NEW 挂起外层另开事务，NESTED 基于保存点；误用 REQUIRES_NEW 内层回滚不影响外层、外层回滚内层已提交，与直觉相悖的点常被考。多线程：事务上下文绑定 ThreadLocal，子线程不在同一事务，子线程异常不会回滚主事务。另注意 @Transactional 不回滚数据库层：MySQL 必须使用 InnoDB 等事务引擎，MyISAM 下注解形同虚设。",
+      "followUps": [
+        {
+          "question": "REQUIRES_NEW 和 NESTED 的区别是什么？",
+          "hint": "REQUIRES_NEW 是独立事务互不影响；NESTED 是外层事务的保存点，外层回滚会连带内层。"
+        },
+        {
+          "question": "事务失效如何快速定位？",
+          "hint": "看 Bean 是否为代理（AopUtils.isAopProxy）、调用链是否经过代理、异常类型与回滚规则是否匹配。"
+        }
+      ],
+      "knowledgeSlug": "spring-tx",
+      "relatedKnowledge": [
+        "ioc-aop"
+      ],
+      "tags": [
+        "Spring",
+        "事务"
+      ],
+      "enterpriseTags": [
+        "字节跳动"
+      ],
+      "codeExample": "```java\nimport org.springframework.transaction.annotation.Propagation;\nimport org.springframework.transaction.annotation.Transactional;\n\n/** 传播行为与回滚规则演示（Boot 3.2 验证） */\n@Service\npublic class OrderService {\n    @Transactional(rollbackFor = Exception.class)\n    public void placeOrder() {\n        // 受检异常默认不回滚，显式 rollbackFor 兜底；\n        // 同类内 this.call() 不经代理，事务注解失效\n    }\n\n    @Transactional(propagation = Propagation.REQUIRES_NEW)\n    public void auditLog() {\n        // 独立事务：外层回滚不影响已提交的审计\n    }\n}\n```"
+    }
+  ]
+}

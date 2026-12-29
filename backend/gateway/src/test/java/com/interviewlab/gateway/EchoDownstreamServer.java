@@ -36,7 +36,7 @@ public class EchoDownstreamServer {
                     String query = q >= 0 ? uri.substring(q + 1) : "";
                     Map<String, Object> headers = new LinkedHashMap<>();
                     for (String h : List.of("X-User-Id", "X-User-Name", "X-User-Role", "X-Request-Id",
-                            "X-Gateway-External")) {
+                            "X-Gateway-External", "X-Forwarded-For")) {
                         String v = req.requestHeaders().get(h);
                         headers.put(h.toLowerCase(), v == null ? "" : v);
                     }

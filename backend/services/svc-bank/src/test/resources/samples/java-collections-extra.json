@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "collections",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "collections",
+      "title": "ArrayList 和 LinkedList 的底层实现与适用场景有什么区别？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "ArrayList 基于动态数组，支持随机访问但中间插删要搬移元素；LinkedList 基于双向链表，头尾插删快但不支持高效随机访问。实际开发绝大多数场景选 ArrayList，LinkedList 的链表优势仅在头尾队列语义下成立。",
+      "deepAnalysis": "ArrayList 内部是一个 Object 数组，默认容量 10，扩容为原来的 1.5 倍并整体复制，get(index) 是 O(1) 下标寻址，但在中间位置 add/remove 需要System.arraycopy 搬移后续所有元素，平均 O(n)。LinkedList 内部是双向链表，每个节点持有 prev/next 指针，头尾插入都是 O(1)，但 get(index) 会从较近的一端折半遍历，仍是 O(n)，并且每个节点有额外对象头开销，内存连续性差导致缓存不友好。从工程实践看：绝大多数列表场景都应该用 ArrayList，即使有中间插删，由于连续内存与 System.arraycopy 的批量复制优化，实测性能通常仍优于 LinkedList；LinkedList 真正有意义的场景是只需要队列/双端队列语义时（或者直接用 ArrayDeque，它同样基于循环数组且更快）。遍历时两者都应该用 Iterator 或 for-each，避免 LinkedList 用下标遍历退化为 O(n²)。此外两者都不是线程安全，并发场景应使用并发容器或 Collections.synchronizedList 包装。",
+      "followUps": [
+        {
+          "question": "为什么 ArrayList 扩容是 1.5 倍而不是 2 倍？",
+          "hint": "1.5 倍在扩容频率与内存浪费之间折中，且利于内存复用（k*1.5 会命中已释放的块）。"
+        },
+        {
+          "question": "ArrayList 删除大量元素有什么高效写法？",
+          "hint": "removeIf 或迭代器删除，避免正序 for 循环 + remove 造成漏删与 O(n²)。"
+        }
+      ],
+      "codeExample": "```java\nimport java.util.ArrayList;\nimport java.util.List;\n\n/** 扩容触发点与性能对比演示（JDK 17 编译运行验证） */\npublic class ListDemo {\n    public static void main(String[] args) {\n        // 1) 默认容量 10，添加第 11 个元素触发 1.5 倍扩容（10 -> 15）\n        List<Integer> list = new ArrayList<>();\n        for (int i = 0; i < 11; i++) {\n            list.add(i);\n        }\n        System.out.println(list.size()); // 11\n        // 2) 预估容量：避免多次扩容复制，已知规模时构造时给定初始容量\n        List<Integer> sized = new ArrayList<>(1000);\n        sized.add(1);\n        System.out.println(sized.size()); // 1\n    }\n}\n```",
+      "caseStudy": "业务日志聚合模块最初用 LinkedList 在尾部追加日志，列表过百万后 GC 压力明显，换成 ArrayList 预设容量后吞吐回升。",
+      "pitfalls": "误区：认为插删多用 LinkedList 一定更快（中间插删两者都要定位，且 ArrayList 搬移是内存批量复制）；认为 ArrayList 默认构造就分配 10 个位置的数组（懒分配，首次 add 才扩到 10）。",
+      "knowledgeSlug": "list-set",
+      "relatedKnowledge": [
+        "hashmap"
+      ],
+      "tags": [
+        "集合",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "阿里巴巴"
+      ]
+    },
+    {
+      "position": "java",
+      "categorySlug": "collections",
+      "title": "HashMap 的扩容机制是怎么工作的？什么时候会触发扩容？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "HashMap 以负载因子（默认 0.75）为阈值：当元素数超过容量乘以负载因子时触发扩容，容量翻倍。JDK 8 扩容时按原容量的高位位运算把链表拆成高低位两条，无需重新计算每个 key 的哈希，且树化节点会随桶拆分回流。",
+      "deepAnalysis": "扩容的触发条件是 size 超过 threshold，threshold = capacity * loadFactor，默认容量 16、负载因子 0.75，即存放第 13 个元素时扩容到 32。扩容做三件事：新建两倍容量数组；JDK 8 起不再对每个 key 重新 hash 定位，而是利用「容量是 2 的幂」这一性质：元素在新表的位置要么在原下标 j，要么在 j + oldCap，判断依据是 hash 与 oldCap 的按位与是否为 0，于是旧桶的链表被拆成 lo/hi 两条按原顺序迁移；红黑树节点同步拆分，拆分后若节点数退化到 6 以下则转回链表。容量翻倍让每个 key 的桶下标只需一次位运算即可确定，摊还后单次插入的扩容成本 O(1)。负载因子取 0.75 是空间与时间折中：太大冲突加剧查询退化，太小浪费内存且扩容频繁。多线程环境下扩容不是线程安全的，并发 put 会导致数据覆盖，应使用 ConcurrentHashMap。若能预估规模，构造时指定 initialCapacity 为 预期元素数/0.75 向上取 2 的幂，可以完全避免扩容。",
+      "followUps": [
+        {
+          "question": "为什么容量必须是 2 的幂？",
+          "hint": "让取模运算退化为 (n-1)&hash 位运算，且扩容高低位拆分依赖该性质。"
+        },
+        {
+          "question": "负载因子可以调小吗，有什么代价？",
+          "hint": "冲突更少查询更快，但内存占用更高且扩容更频繁；一般不动。"
+        }
+      ],
+      "codeExample": "```java\nimport java.util.HashMap;\nimport java.util.Map;\n\n/** 阈值触发展示：默认容量 16、负载因子 0.75，第 13 次写入触发扩容（JDK 17 编译运行验证） */\npublic class ResizeDemo {\n    public static void main(String[] args) {\n        Map<String, String> map = new HashMap<>();\n        for (int i = 1; i <= 13; i++) {\n            map.put(\"key-\" + i, \"v\");   // 第 13 个元素使 size 超过 16*0.75=12\n        }\n        System.out.println(map.size()); // 13\n    }\n}\n```",
+      "versionDiff": "JDK 7 扩容需对每个 key 重新计算桶下标且头插迁移；JDK 8 改为高低位拆分与尾插迁移，扩容成本显著降低。",
+      "knowledgeSlug": "hashmap",
+      "relatedKnowledge": [
+        "concurrent-hashmap",
+        "list-set"
+      ],
+      "tags": [
+        "集合"
+      ],
+      "enterpriseTags": [
+        "字节跳动"
+      ]
+    },
+    {
+      "position": "java",
+      "categorySlug": "collections",
+      "title": "什么是 fail-fast 机制？ConcurrentModificationException 是怎么抛出来的？",
+      "difficulty": 2,
+      "frequency": 2,
+      "quickAnswer": "fail-fast 是集合迭代器的快速失败机制：迭代过程中检测到结构化修改（modCount 与期望值不一致）立即抛 ConcurrentModificationException，防止在不确定状态下继续遍历。它是一种错误检测设计而非并发保障，不能依赖它保证正确性。",
+      "deepAnalysis": "ArrayList、HashMap 等集合内部维护一个 modCount 计数器，凡结构化修改（add/remove/put 触发扩容等）都会自增。创建迭代器时会把当前 modCount 存为 expectedModCount，此后每次 next/remove 前都会校验两者是否相等，不相等立即抛 ConcurrentModificationException——这就是 fail-fast。典型触发场景：for-each 循环里调用集合自身的 remove/add，迭代器发现的不是自己的修改。正确做法有三种：使用迭代器自身的 remove 方法（会同步 expectedModCount）；用 removeIf 批量条件删除；并发场景直接用并发容器的弱一致性迭代器。关键认知有两点：一是 fail-fast 行为不保证发生——非并发修改可能碰巧不抛异常，Javadoc 明确说明不能依赖该异常保证程序正确，它只用于尽早暴露 bug；二是 ConcurrentHashMap 等并发容器采用弱一致性迭代，不抛异常但可能反映也可能不反映迭代期间的修改，语义完全不同。复制时遍历（如 CopyOnWriteArrayList）则是另一条思路：迭代基于不可变快照，代价是写时整体复制。",
+      "followUps": [
+        {
+          "question": "fail-fast 和 fail-safe 迭代的本质区别是什么？",
+          "hint": "前者遍历原数据并校验修改计数，后者基于快照或弱一致性遍历，不抛异常但可能读到旧值。"
+        },
+        {
+          "question": "为什么迭代器的 remove 不会触发异常？",
+          "hint": "它修改集合后同步更新自己的 expectedModCount。"
+        }
+      ],
+      "pitfalls": "误区：认为不抛异常就代表没有并发问题（fail-fast 不保证触发）；在 for-each 中调用 list.remove 后「碰巧没报错」就当正确（行为未定义）。",
+      "knowledgeSlug": "list-set",
+      "tags": [
+        "集合"
+      ],
+      "codeExample": "```java\nimport java.util.List;\n\n/** 演示代码（JDK 17 编译运行验证） */\npublic class Demo {\n    public static void main(String[] args) {\n        List<String> list = List.of(\"a\", \"b\");\n        System.out.println(list.size()); // 2\n    }\n}\n```"
+    }
+  ]
+}

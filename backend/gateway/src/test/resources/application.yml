@@ -9,7 +9,7 @@ spring:
     sentinel:
       enabled: false
 
-lab:
+v2:
   security:
     jwt:
       secret: unit-test-secret-0123456789abcdef-UNIT-TEST-ONLY

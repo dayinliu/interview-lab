@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "js-core",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "js-core",
+      "title": "什么是闭包？闭包有哪些典型的使用场景和坑？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "闭包是函数与其创建时所捕获词法作用域的组合：内层函数引用外层变量，即使外层函数已返回，变量仍被保留可访问。典型场景是封装私有状态、柯里化、防抖节流；常见坑是循环捕获与内存占用。",
+      "deepAnalysis": "JavaScript 的函数按词法作用域创建：函数定义时就记录了它能访问的外部变量环境，执行时沿作用域链查找。内层函数被返回或传递到外部后，只要函数对象存活，它引用的外层变量就存活在堆上，不能被回收——这就是闭包。实现层面：引擎（V8）会把被内层引用的变量从栈提升为堆上的环境对象（变量环境），这也是闭包占用内存的根源。典型用途：模块化时代的私有变量封装（工厂函数返回一组共享状态的函数）、函数柯里化与偏函数、防抖节流的高阶实现、回调里携带上下文。三个高频坑：一是 for 循环用 var 声明计数变量，所有回调共享同一个变量，循环结束都读到最终值，改用 let 形成块级作用域为每轮创建绑定；二是闭包引用大对象或 DOM 节点会导致无法回收，应在不再使用时置 null 解除引用；三是误以为捕获的是值快照，实际捕获的是变量绑定，后续修改会影响读取。与 this 的关系也常被追问：闭包保留的是变量环境，箭头函数没有自己的 this，其 this 沿词法作用域取外层值，普通函数的 this 由调用方式决定，二者不要混淆。",
+      "followUps": [
+        {
+          "question": "let 为什么能解决循环里的闭包问题？",
+          "hint": "每轮迭代创建新的块级绑定并按当前值初始化，回调各自捕获不同绑定。"
+        },
+        {
+          "question": "闭包一定会造成内存泄漏吗？",
+          "hint": "不会，只要闭包本身可回收就不泄漏；泄漏指闭包被全局或长生命周期对象意外持有。"
+        }
+      ],
+      "codeExample": "```js\n// 闭包计数器与 var/let 循环差异（Node 20 验证）\nfunction makeCounter() {\n  let count = 0            // 被内层函数捕获，存活于堆上的环境对象\n  return {\n    inc: () => ++count,\n    get: () => count\n  }\n}\nconst c = makeCounter()\nc.inc()\nconsole.log(c.get()) // 1\n\nfor (var i = 0; i < 3; i++) setTimeout(() => console.log('var', i))   // 3 3 3\nfor (let j = 0; j < 3; j++) setTimeout(() => console.log('let', j))   // 0 1 2\n```",
+      "knowledgeSlug": "prototype-closure",
+      "relatedKnowledge": [
+        "types-scope",
+        "event-loop"
+      ],
+      "tags": [
+        "JS",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "腾讯"
+      ]
+    },
+    {
+      "position": "frontend",
+      "categorySlug": "js-core",
+      "title": "说说 JavaScript 的原型链机制。instanceof 是怎么判断类型的？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "每个对象有内部原型 __proto__ 指向其构造函数的 prototype，属性查找沿原型链逐级上溯直到 Object.prototype 或 null。instanceof 沿右侧构造函数的 prototype 在左侧对象的原型链上查找，找到即成立。",
+      "deepAnalysis": "函数都有 prototype 属性，是一个对象，包含 constructor 指回函数本身；用 new 调用构造函数时，新对象的内部原型被设为构造函数的 prototype。属性访问若在对象自身找不到，就沿 __proto__ 逐级向上查找，形成一条以 Object.prototype 为末端（其 __proto__ 为 null）的链。方法共享与继承都基于它：把方法挂在 prototype 上，所有实例共享同一份；寄生组合式继承把子类 prototype 的原型指向父类 prototype，再修正 constructor。ES2015 的 class 是这套机制的语法糖，extends 底层就是设置原型链，static 方法挂在构造函数自身。instanceof 的实现：取右侧函数的 prototype，检查左侧对象的原型链上是否存在该引用（Right.prototype 在 Left 的原型链上），所以它判断的是「构造血缘」而非精确类型，跨 iframe 或跨 realm 的对象因 prototype 不同会判断失败；Object.prototype.toString.call 才是可靠的精确类型判断。注意字面量对象的原型可被 Object.create 改写，Object.setPrototypeOf 修改原型会破坏引擎的隐藏类优化，性能敏感代码避免使用。",
+      "followUps": [
+        {
+          "question": "new 一个函数具体做了哪几步？",
+          "hint": "创建对象、绑定原型、执行构造函数绑定 this、返回对象（构造函数返回对象时以返回值为准）。"
+        },
+        {
+          "question": "为什么跨 iframe 的数组用 instanceof Array 判断会失败？",
+          "hint": "每个 realm 有独立的 Array 构造函数与 prototype，原型链不同；用 Array.isArray 判断。"
+        }
+      ],
+      "codeExample": "```js\n// 原型链与 instanceof 实现（Node 20 验证）\nfunction Animal(name) { this.name = name }\nAnimal.prototype.speak = function () { return this.name + ' speaks' }\nconst dog = new Animal('dog')\nconsole.log(dog.speak())            // dog speaks：方法来自 prototype\nconsole.log(Object.getPrototypeOf(dog) === Animal.prototype) // true\n\nfunction myInstanceof(left, right) {\n  let proto = Object.getPrototypeOf(left)\n  while (proto) {\n    if (proto === right.prototype) return true\n    proto = Object.getPrototypeOf(proto)\n  }\n  return false\n}\nconsole.log(myInstanceof(dog, Animal))  // true\nconsole.log(myInstanceof(dog, Object))  // true：沿链上溯命中\n```",
+      "pitfalls": "误区：认为 __proto__ 与 prototype 是同一个东西（前者是对象内部原型链接，后者是构造函数属性）；给实例属性赋值会遮蔽原型方法而不是修改原型。",
+      "knowledgeSlug": "prototype-closure",
+      "tags": [
+        "JS",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "腾讯"
+      ]
+    },
+    {
+      "position": "frontend",
+      "categorySlug": "js-core",
+      "title": "JS 里的 this 指向是怎么确定的？箭头函数的 this 有什么不同？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "this 由调用方式在运行时确定：默认调用指向全局（严格模式 undefined）、隐式调用指向宿主对象、new 调用指向新实例、call/apply/bind 显式指定。箭头函数没有自己的 this，定义时沿词法作用域捕获外层 this，且不可更改。",
+      "deepAnalysis": "普通函数的 this 是运行时绑定，优先级从高到低：new 调用（绑定新对象）> 显式绑定（bind/call/apply，bind 后不可再改）> 隐式绑定（obj.fn() 绑定 obj，且只有最后一层对象成员生效）> 默认绑定（非严格模式全局对象，严格模式 undefined）。典型陷阱：把对象方法取出来单独调用丢失宿主；回调函数里 this 变成 undefined 或全局（setTimeout 传普通函数）。类中方法被解构传参后 this 丢失，类字段语法或构造器里 bind 解决。箭头函数在定义时捕获词法作用域的 this，之后 call/apply/bind 都无法改变，也没有 arguments 与 prototype，不能用作构造函数；因此适合回调与类字段，不适合定义对象方法（对象字面量方法若用箭头函数，this 是外层而非对象）。React 类组件时代的事件处理器绑定、Vue 组合式函数里的回调都靠箭头函数保持 this。深度追问常涉及显示绑定的 new 覆盖关系与软绑定，工程上记结论：回调保持 this 用箭头函数，需要延迟绑定用 bind。",
+      "followUps": [
+        {
+          "question": "为什么对象字面量里的箭头函数方法 this 不指向对象？",
+          "hint": "箭头函数捕获定义处词法 this；对象字面量不创建新的词法 this 环境。"
+        },
+        {
+          "question": "bind 和箭头函数怎么选？",
+          "hint": "需要部分应用参数或在原型方法上固定 this 用 bind；回调场景优先箭头函数，更简洁且不可被覆盖。"
+        }
+      ],
+      "codeExample": "```js\n'use strict'\n// this 绑定规则与箭头函数捕获（Node 20 验证）\nconst obj = {\n  name: 'obj',\n  normal() { return this.name },                 // 隐式绑定：宿主 obj\n  arrow: () => (this === undefined ? 'module-undefined' : 'captured'),  // 捕获模块层 this\n}\nconsole.log(obj.normal())        // obj\nconst lost = obj.normal\nconsole.log(lost())              // undefined：默认绑定 + 严格模式\nconst bound = lost.bind(obj)\nconsole.log(bound())             // obj：显式绑定\nsetTimeout(obj.normal, 0)        // this 丢失（严格模式 undefined）\nsetTimeout(() => console.log('safe:', obj.normal()), 0)\n```",
+      "knowledgeSlug": "types-scope",
+      "tags": [
+        "JS",
+        "this"
+      ]
+    }
+  ]
+}

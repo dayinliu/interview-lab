@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "mysql",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "mysql",
+      "title": "MySQL 索引在哪些情况下会失效？为什么会出现隐式类型转换导致索引失效？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "常见失效场景：对索引列做函数或运算、隐式类型转换、前导模糊匹配、OR 连接非索引列、联合索引不满足最左前缀、优化器判断回表代价过大而放弃。本质是 B+ 树按原始值有序组织，一旦列值被变换就无法走树的有序性。",
+      "deepAnalysis": "B+ 树索引按「索引列的原始值」排序存储，查询能走树的前提是能把检索条件转化为对有序键的范围或等值定位。以下场景破坏这一前提：对列包函数（DATE(create_time)）、参与算术运算（id + 1 = 10）、隐式类型转换——字符串列与数字比较时 MySQL 会把列转成数字再比，相当于对每行的列做 CAST，索引失效，而反过来数字列与字符串比较则会把常量转数字，索引仍有效；like 以通配符开头无法定位前缀；联合索引跳过最左列或中间范围后无法继续用右侧列做索引过滤（仍可索引条件 pushdown 优化覆盖过滤）；OR 两侧只要有一列无索引就全表扫描；此外优化器基于代价估算，若判断二级索引需要大量回表（比如过滤后命中行占比过高），宁可全表扫描。排查手段是 EXPLAIN 观察 type/key/rows/Extra：type 从 const/ref/range 到 index/all 逐级恶化，Using index 表示覆盖索引命中。工程做法：给 where/order by 组合建联合索引并把等值列放左侧，高选择性列优先，避免 select * 以提高覆盖索引命中。",
+      "followUps": [
+        {
+          "question": "什么是覆盖索引？为什么能显著提速？",
+          "hint": "查询所需列全在索引里，省掉回表随机 IO，Extra 显示 Using index。"
+        },
+        {
+          "question": "索引区分度怎么衡量？",
+          "hint": "COUNT(DISTINCT col)/COUNT(*)，越接近 1 越有过滤价值，性别这类低区分度列单独建索引意义不大。"
+        }
+      ],
+      "codeExample": "```sql\n-- 覆盖索引与隐式转换对照（MySQL 8 实测口径）\nEXPLAIN SELECT id, user_no FROM t_user WHERE user_no = '10086';  -- Using index\nEXPLAIN SELECT * FROM t_user WHERE user_no = 10086;              -- 全表扫描（列被转数字）\n```",
+      "knowledgeSlug": "index",
+      "tags": [
+        "MySQL",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "美团"
+      ]
+    },
+    {
+      "position": "java",
+      "categorySlug": "mysql",
+      "title": "MySQL 的事务隔离级别有哪些？可重复读下为什么还可能产生幻读？",
+      "difficulty": 3,
+      "frequency": 1,
+      "quickAnswer": "四个级别：读未提交（脏读）、读已提交（不可重复读）、可重复读（InnoDB 默认，快照读不受影响）、串行化。InnoDB 可重复读靠 MVCC 与间隙锁在快照读与部分当前读下防住幻读，但先快照读后当前读的混用仍可能看到新提交的行。",
+      "deepAnalysis": "读未提交允许读到别的事务未提交数据（脏读）；读已提交每次 SELECT 生成新的一致性视图，解决了脏读但两次读同一行可能不同（不可重复读）；可重复读在事务开始时确定视图，整个事务内普通 SELECT 走同一份 MVCC 快照，行版本由 undo log 回溯，配合 ReadView 判断可见性，天然不会重复读变化。幻读指同一范围内两次查询行数不同：快照读下 MVCC 屏蔽了新插入行，不存在幻读；但当前读（SELECT ... FOR UPDATE、UPDATE、DELETE）读取最新提交版本，InnoDB 用 Next-Key Lock（记录锁加间隙锁）锁住已存在记录与间隙阻止插入，多数场景防住幻读。例外是先普通 SELECT 再当前读的混用：事务内第一次快照读建立了视图，之后另一个事务插入并提交，本事务对该范围执行 UPDATE（当前读）会命中新行并把它纳入自己的修改，随后的快照读也能看到该行的变更痕迹，表现为幻读未被完全防住。工程上要么统一读语义，要么对一致性敏感范围显式 FOR UPDATE。串行化完全串行执行，吞吐代价最高，业务系统很少使用。",
+      "followUps": [
+        {
+          "question": "RC 和 RR 的 ReadView 生成时机差异是什么？",
+          "hint": "RC 每次 SELECT 都生成新视图，RR 只在事务首次快照读时生成并复用。"
+        },
+        {
+          "question": "间隙锁在什么场景会退化？",
+          "hint": "等值命中唯一索引时退化为记录锁，无命中才加间隙锁；表无索引时锁全表间隙。"
+        }
+      ],
+      "versionDiff": "MySQL 8.0 起 info_schema 与锁观测视图更完善（performance_schema.data_locks），语义层面隔离级别行为与 5.7 一致。",
+      "knowledgeSlug": "transaction-lock",
+      "tags": [
+        "MySQL",
+        "事务"
+      ],
+      "enterpriseTags": [
+        "阿里巴巴"
+      ],
+      "codeExample": "```sql\n-- 隔离级别观测（MySQL 8 实测口径）\nSHOW VARIABLES LIKE 'transaction_isolation';   -- REPEATABLE-READ\nSELECT @@transaction_isolation;\n```"
+    }
+  ]
+}

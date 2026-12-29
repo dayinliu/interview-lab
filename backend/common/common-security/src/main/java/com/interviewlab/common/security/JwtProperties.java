@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * JWT 配置。密钥只经环境变量 {@code JWT_SECRET} 注入（03 §7 凭据红线），
  * 仓库内零真实值；长度不足 32 字节时构造 {@link JwtTokenUtil} 即 fail-fast。
  */
-@ConfigurationProperties(prefix = "lab.security.jwt")
+@ConfigurationProperties(prefix = "v2.security.jwt")
 public class JwtProperties {
 
     /** HS256 共享密钥（仅注入 gateway 与 svc-user，02 §4）。 */

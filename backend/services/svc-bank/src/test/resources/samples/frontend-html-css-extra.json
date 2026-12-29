@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "html-css",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "html-css",
+      "title": "什么是 BFC？哪些场景可以触发 BFC，它能解决什么布局问题？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "BFC 块级格式化上下文是一块独立渲染区域，内部布局不影响外部。触发方式：根元素、float 非 none、绝对/固定定位、display 为 flow-root/inline-block/flex、overflow 非 visible。典型解决外边距合并、浮动高度塌陷与文字环绕。",
+      "deepAnalysis": "BFC 是 CSS 视觉格式化模型里的概念：一个 BFC 是一块独立的布局区域，内部子元素的布局规则与外界隔离。三条核心特性直接对应三个经典布局问题。一是同一 BFC 内相邻块级元素垂直外边距会合并，把两个元素分别放进不同的 BFC（父容器设 display:flow-root 或 overflow:hidden）即可阻断合并；二是浮动元素脱离文档流导致父容器高度塌陷，让父容器成为 BFC 后它会把浮动子元素的高度计算进来（现代写法用 display:flow-root，无副作用，overflow:hidden 的老方案会裁剪溢出内容）；三是浮动元素旁边的文字会环绕排布，给文字容器建 BFC 后它不会与浮动元素重叠，形成两栏自适应布局。触发条件按现代优先级排：display:flow-root（专用且无副作用）、overflow 非 visible（auto/hidden/scroll）、float 非 none、position absolute/fixed、display:inline-block/flex/grid/table-cell。要注意 BFC 不是万能容器查询，它不改变定位上下文（那是 containing block 的事），也不能阻止绝对定位子元素的越界。",
+      "followUps": [
+        {
+          "question": "清除浮动还有哪些方案？",
+          "hint": "clearfix 伪元素（经典）、父容器 BFC、尾部空 div；现代优先 flow-root。"
+        },
+        {
+          "question": "BFC 和层叠上下文是什么关系？",
+          "hint": "二者独立：BFC 管块级布局隔离，层叠上下文管 z 轴绘制顺序，触发条件不同。"
+        }
+      ],
+      "codeExample": "```css\n/* BFC 三个经典场景的最小示例（现代浏览器验证） */\n.margin-collapse {\n  display: flow-root;        /* 阻断子元素外边距与外部合并 */\n}\n.float-clear-parent {\n  display: flow-root;        /* 包含浮动子元素，父高度不再塌陷 */\n}\n.float-clear-parent > .float-box { float: left; width: 100px; height: 50px; }\n.bfc-text {\n  display: flow-root;        /* 与浮动元素形成自适应两栏，不再环绕重叠 */\n  overflow: hidden;\n}\n```",
+      "pitfalls": "误区：把 BFC 当成 overflow:hidden 的别名（只是触发方式之一且有裁剪副作用）；认为 BFC 能隔离 z-index 层叠（层叠上下文是另一套机制）。",
+      "knowledgeSlug": "box-model-bfc",
+      "tags": [
+        "CSS",
+        "布局"
+      ],
+      "enterpriseTags": [
+        "腾讯"
+      ]
+    }
+  ]
+}

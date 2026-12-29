@@ -7,7 +7,7 @@ import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import reactor.core.publisher.Mono;
 
 /**
- * Redis 默认实现：key 规范 {@code lab:user:auth:blacklist:{jti}}（02 §9 db0 = svc-user 分区）。
+ * Redis 默认实现：key 规范 {@code v2:user:auth:blacklist:{jti}}（02 §9 db0 = svc-user 分区）。
  * Redis 故障时 fail-open（放行并 WARN）——黑名单是退出失效的强化手段，
  * 不应因缓存抖动阻断全站认证；密钥本体验签仍然有效。
  */

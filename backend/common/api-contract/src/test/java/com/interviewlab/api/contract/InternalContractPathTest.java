@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 契约一致性静态扫描（06 §3 ContractIT 的 L1 等价物）：
  * 校验每个 Feign 方法的路径/参数与 05 §5 internal 契约表一致
- * （A16~A18 / B31~B34 / L18~L19 / L21 / E13~E14 / I14~I15 / O7）。
+ * （A16~A18 / B31~B37 / L18~L19 / L21 / E13~E14 / I14~I15 / O7）。
  */
 class InternalContractPathTest {
 
@@ -35,6 +35,9 @@ class InternalContractPathTest {
                     "statsTrend", new Ep("GET", "/stats/trend", Set.of("days")))),
             BankInternalClient.class,
             new ClientSpec("svc-bank", "/internal/bank", Map.of(
+                    "routesBatch", new Ep("GET", "/routes/batch", Set.of("ids")),
+                    "positions", new Ep("GET", "/positions", Set.of()),
+                    "questionBriefs", new Ep("GET", "/questions/briefs", Set.of("position", "category", "page", "size")),
                     "questionsBatch", new Ep("GET", "/questions/batch", Set.of("ids")),
                     "questionsSample", new Ep("GET", "/questions/sample", Set.of("position", "categoryId", "difficulty", "count")),
                     "statsSummary", new Ep("GET", "/stats/summary", Set.of()),
@@ -58,7 +61,7 @@ class InternalContractPathTest {
     );
 
     @Test
-    void should_declare_all_15_internal_endpoints_matching_contract_doc() {
+    void should_declare_all_18_internal_endpoints_matching_contract_doc() {
         int total = 0;
         for (Map.Entry<Class<?>, ClientSpec> entry : CLIENTS.entrySet()) {
             Class<?> client = entry.getKey();
@@ -107,7 +110,7 @@ class InternalContractPathTest {
                         .containsExactlyInAnyOrderElementsOf(expected.queryParams);
             }
         }
-        assertThat(total).as("internal 契约端点总数").isEqualTo(15);
+        assertThat(total).as("internal 契约端点总数").isEqualTo(18);
     }
 
     private record ClientSpec(String serviceName, String basePath, Map<String, Ep> endpoints) {

@@ -4,9 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
@@ -29,6 +31,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class BankServiceApplicationTest {
 
+    // M2 起上下文含业务 Bean（Service/Mapper）：离线切片以 @MockBean 桩掉存储边界
+    // （与 svc-user 离线切片同款，业务行为归 L2）
+    @MockBean private com.interviewlab.bank.mapper.PositionMapper positionMapper;
+    @MockBean private com.interviewlab.bank.mapper.CategoryMapper categoryMapper;
+    @MockBean private com.interviewlab.bank.mapper.KnowledgeNodeMapper knowledgeNodeMapper;
+    @MockBean private com.interviewlab.bank.mapper.QuestionMapper questionMapper;
+    @MockBean private com.interviewlab.bank.mapper.TagMapper tagMapper;
+    @MockBean private com.interviewlab.bank.mapper.QuestionTagMapper questionTagMapper;
+    @MockBean private com.interviewlab.bank.mapper.ImportBatchMapper importBatchMapper;
+    @MockBean private com.interviewlab.bank.mapper.QcIssueMapper qcIssueMapper;
+    @MockBean private com.interviewlab.bank.mapper.RouteMapper routeMapper;
+    @MockBean private com.interviewlab.bank.mapper.RouteStageMapper routeStageMapper;
+    @MockBean private com.interviewlab.bank.mapper.RouteStageItemMapper routeStageItemMapper;
+    @MockBean private com.interviewlab.bank.mapper.QuestionCollectionMapper collectionMapper;
+    @MockBean private com.interviewlab.bank.mapper.CollectionItemMapper collectionItemMapper;
+    @MockBean private StringRedisTemplate stringRedisTemplate;
+
+
     @Autowired
     private Environment environment;
 
@@ -49,7 +69,7 @@ class BankServiceApplicationTest {
     void frozenPortAndServiceNameAreConfigured() {
         assertThat(frozenConfig().getProperty("server.port")).isEqualTo("8102");
         assertThat(environment.getProperty("spring.application.name")).isEqualTo("svc-bank");
-        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("INTERVIEW_LAB_GROUP");
+        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("V2_GROUP");
     }
 
     @Test

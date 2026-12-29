@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "collections",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "collections",
+      "title": "HashMap 在 JDK 7 和 JDK 8 中的实现有什么区别？",
+      "difficulty": 2,
+      "frequency": 2,
+      "quickAnswer": "改写后的速答，长度依旧保持在三十字以上以通过前置校验的规定。",
+      "deepAnalysis": "改写后骤降的深度解析，远远不足三百字的原始门槛，用于触发改写走样检测。",
+      "followUps": [
+        {
+          "question": "这个机制在工程上怎么落地？",
+          "hint": "给出落地步骤与验证方式。"
+        }
+      ],
+      "knowledgeSlug": "hashmap",
+      "codeExample": "```java\nint a = 1;\n```"
+    }
+  ]
+}

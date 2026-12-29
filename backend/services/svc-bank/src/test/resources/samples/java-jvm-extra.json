@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "jvm",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "jvm",
+      "title": "JVM 运行时内存区域是怎么划分的？哪些区域会抛出 OutOfMemoryError？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "线程私有区：程序计数器、虚拟机栈、本地方法栈；线程共享区：堆、方法区（元空间实现）。除程序计数器外都可能 OOM：栈抛 StackOverflowError 或 OOM，堆 OOM 最常见，元空间 OOM 多与动态类加载相关。",
+      "deepAnalysis": "程序计数器是唯一不会 OOM 的区域，记录当前线程执行的字节码行号，线程切换后能恢复到正确执行点。虚拟机栈由栈帧组成，每个栈帧对应一次方法调用，保存局部变量表、操作数栈、动态链接与方法出口；递归过深抛 StackOverflowError，栈空间耗尽也可抛 OOM，栈大小可用 -Xss 调整。本地方法栈服务于 native 方法。堆是对象实例的主要分配区，从 GC 角度分新生代（Eden 与两个 Survivor）和老年代，-Xms/-Xmx 控制初始与最大堆大小，堆耗尽抛 java.lang.OutOfMemoryError: Java heap space，是线上最常见 OOM，多由大对象、内存泄漏或堆配置过小导致。方法区存储类元信息、运行时常量池，JDK 8 起由永久代改为元空间实现，使用本地内存，默认无上限，动态生成类（反射、CGLIB 代理、Groovy 脚本引擎）泄漏时抛 OutOfMemoryError: Metaspace。另有直接内存（NIO DirectByteBuffer），不受堆大小限制，受 -XX:MaxDirectMemorySize 约束，超出同样 OOM。排查路径：先取堆转储（-XX:+HeapDumpOnOutOfMemoryError），用 MAT 分析支配树定位占内存对象与引用链。",
+      "followUps": [
+        {
+          "question": "栈溢出和堆溢出的排查思路有什么不同？",
+          "hint": "栈溢出看异常堆栈的重复帧定位递归点；堆溢出靠堆转储分析对象支配树与 GC root 引用链。"
+        },
+        {
+          "question": "元空间为什么从永久代迁移到本地内存？",
+          "hint": "永久代大小难调且易 OOM，与堆紧耦合；元空间用本地内存按需扩张，也便于与 JRockit 特性融合。"
+        }
+      ],
+      "caseStudy": "一次线上元空间 OOM：某动态规则引擎每次热更新都 new 一个 ClassLoader 加载规则类，旧加载器因规则对象仍被引用而无法回收，最终 Metaspace 耗尽。",
+      "pitfalls": "误区：把字符串常量池当成堆外区域（JDK 7 起已移入堆内）；认为栈越大越好（栈越大可容纳线程数越少，内存是总量守恒的）。",
+      "knowledgeSlug": "memory-areas",
+      "tags": [
+        "JVM",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "阿里巴巴"
+      ],
+      "codeExample": "```bash\n# 堆/栈/元空间尺寸观测与 OOM 现场参数（JDK 17 实测口径）\njava -Xms256m -Xmx256m -Xss512k -XX:MaxMetaspaceSize=128m \\\n  -XX:+HeapDumpOnOutOfMemoryError -jar app.jar\n```"
+    },
+    {
+      "position": "java",
+      "categorySlug": "jvm",
+      "title": "G1 收集器的回收流程和适用场景是怎样的？它解决了 CMS 的什么问题？",
+      "difficulty": 3,
+      "frequency": 2,
+      "quickAnswer": "G1 把堆划分为等大小 Region，逻辑分代、物理不分代，以停顿时间模型为目标：维护各 Region 回收价值优先级，在用户设定的 MaxGCPauseMillis 内尽量多回收。它以整体并发标记+局部复制整理替代 CMS 的标记清除，消除内存碎片与并发清除失败。",
+      "deepAnalysis": "G1 面向大堆（数 GB 到数十 GB）与可预期停顿的场景。它把堆切成 1~32MB 的等大 Region，每个 Region 可动态扮演 Eden、Survivor、Old 或 Humongous（超过 Region 一半的大对象）。回收分两类：年轻的 Young GC 仍然 Eden 满触发，把存活对象复制进 Survivor 或晋升；混合回收（Mixed GC）则在并发标记完成后，按各老年代 Region 的回收价值（垃圾占比）排序，每轮选择一部分 Region 与新生代一起回收，直到达成停顿目标或清完。并发标记周期包含初始标记（借道 STW 的 Young GC）、并发标记、最终标记与清理。相比 CMS 的三点优势：标记整理而非标记清除，Region 间复制即完成碎片整理，不需要 CMS 的碎片兜底 Full GC；停顿时间可控可预测，用衰减均值预测各 Region 回收耗时来圈定本轮回收集；并发标记使用原始快照 SATB，配合 Remembered Set 跨 Region 引用，降低并发失败概率。CMS 的并发清除失败会退化为单线程 Serial Old Full GC，长停顿不可控，这也是 G1 自 JDK 9 起成为默认收集器的直接原因。",
+      "followUps": [
+        {
+          "question": "G1 的 Humongous 对象有什么问题？",
+          "hint": "跨多个 Region 的大对象分配与回收代价高，应检查大数组/大集合的分配，必要时调大 Region 大小。"
+        },
+        {
+          "question": "MaxGCPauseMillis 设得越小越好吗？",
+          "hint": "目标过小会导致年轻代被压得过小、GC 频率上升，吞吐下降，应结合业务给合理目标如 200ms。"
+        }
+      ],
+      "versionDiff": "JDK 9 起 G1 成为默认收集器；JDK 10 引入并行全 GC，JDK 12 可中止的 G1 混合回收，CMS 在 JDK 14 被正式移除出主版本。",
+      "knowledgeSlug": "gc-collectors",
+      "relatedKnowledge": [
+        "memory-areas"
+      ],
+      "tags": [
+        "JVM",
+        "GC"
+      ],
+      "codeExample": "```bash\n# G1 关键参数基线（JDK 17，停顿目标 200ms）\njava -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Xlog:gc*:file=gc.log:time,uptime:filecount=5,filesize=10m \\\n  -jar app.jar\n```"
+    }
+  ]
+}

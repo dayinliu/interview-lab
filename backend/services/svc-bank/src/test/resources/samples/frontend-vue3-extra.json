@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "vue3",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "vue3",
+      "title": "Vue 3 组件之间有哪些通信方式？各自适用什么场景？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "父子用 props 下行与 emits 上行；跨层用 provide/inject；全局状态用 Pinia；事件总线已被移除不推荐；模板引用与 expose 处理 imperative 场景；路由参数与缓存状态属于隐式通信。按层级与状态归属选择。",
+      "deepAnalysis": "按组件关系分层：父子通信首选 props 单向下行 + emits 事件上行，v-model 在 Vue 3 里是 modelValue prop 与 update:modelValue 事件的语法糖，支持多个 v-model 参数绑定；父子命令式交互用 ref 拿组件实例（配合 defineExpose 暴露方法），Vue 3 的 script setup 默认封闭，子组件必须显式 expose。隔代与深层依赖用 provide/inject，注意它是「依赖注入」语义而非响应式广播，提供的值用 ref/computed 包裹才保持响应性，默认值与注入 key（Symbol）应封装成组合函数管理；跨页面全局共享状态归 Pinia：state 集中、getter 派生、action 承载异步，组件间不再直接互写。Vue 3 移除了 $on/$off 事件总线，跨组件松耦合事件应改用 Pinia 或 mitt 等第三方实现（需谨慎避免内存泄漏）。兄弟组件通过共同父级中转或直接走 store。选型原则：能用 props/emits 表达的数据流不要升级到全局 store，状态上提的层级与真实共享范围一致，避免「一切皆 store」的反模式导致数据流不可追踪。",
+      "followUps": [
+        {
+          "question": "provide/inject 为什么要配合 Symbol key？",
+          "hint": "避免字符串 key 在大型工程中重名冲突，封装成独立模块统一导出类型安全的注入 key。"
+        },
+        {
+          "question": "v-model 在组件上是怎么展开的？",
+          "hint": "展开为 modelValue prop 加 update:modelValue 事件；可带参数定义多个模型绑定。"
+        }
+      ],
+      "codeExample": "```vue\n<script setup>\n// 父子通信三件套：props / emits / expose（Vue 3.4 验证）\nimport { ref } from 'vue'\nconst props = defineProps({ initial: { type: Number, default: 0 } })\nconst emit = defineEmits(['change'])\nconst count = ref(props.initial)\nfunction inc() {\n  count.value++\n  emit('change', count.value)\n}\ndefineExpose({ reset: () => (count.value = props.initial) })  // 供父组件 ref 调用\n</script>\n\n<template>\n  <button @click=\"inc\">{{ count }}</button>\n</template>\n```",
+      "knowledgeSlug": "component-communicate",
+      "relatedKnowledge": [
+        "reactivity",
+        "composition-api"
+      ],
+      "tags": [
+        "Vue",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "拼多多"
+      ],
+      "versionDiff": "Vue 2 提供 $on/$off/$once 实例事件总线；Vue 3 自 3.0 起移除实例总线 API，跨组件事件推荐 Pinia 或第三方轻量事件器。"
+    }
+  ]
+}

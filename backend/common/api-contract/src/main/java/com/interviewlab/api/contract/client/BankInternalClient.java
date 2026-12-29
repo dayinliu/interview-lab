@@ -1,7 +1,12 @@
 package com.interviewlab.api.contract.client;
 
 import com.interviewlab.api.contract.dto.BankStatsSummaryDTO;
+import com.interviewlab.api.contract.dto.RouteSnapDTO;
+import com.interviewlab.api.contract.dto.PositionSnapDTO;
+import com.interviewlab.api.contract.dto.QuestionBriefDTO;
+import com.interviewlab.common.web.PageVO;
 import com.interviewlab.api.contract.dto.BankTrendDTO;
+import com.interviewlab.api.contract.dto.QuestionSampleResult;
 import com.interviewlab.api.contract.dto.QuestionSnapDTO;
 import com.interviewlab.api.contract.fallback.BankInternalClientFallbackFactory;
 import com.interviewlab.common.web.Result;
@@ -19,13 +24,24 @@ import java.util.List;
         fallbackFactory = BankInternalClientFallbackFactory.class)
 public interface BankInternalClient {
 
+    @GetMapping("/routes/batch")
+    Result<List<RouteSnapDTO>> routesBatch(@RequestParam("ids") String ids);
+
+    @GetMapping("/positions")
+    Result<List<PositionSnapDTO>> positions();
+
+    @GetMapping("/questions/briefs")
+    Result<PageVO<QuestionBriefDTO>> questionBriefs(@RequestParam(value = "position", required = false) String position,
+                                                   @RequestParam(value = "category", required = false) String category,
+                                                   @RequestParam("page") Integer page, @RequestParam("size") Integer size);
+
     /** B31：题目快照批量。 */
     @GetMapping("/questions/batch")
     Result<List<QuestionSnapDTO>> questionsBatch(@RequestParam("ids") String ids);
 
-    /** B32：随机抽样（不足时返回全部，调用方按返回数量兜底）。 */
+    /** B32：随机抽样（不足时返回全部并附 short=true——专用响应 QuestionSampleResult，data 仍为数组）。 */
     @GetMapping("/questions/sample")
-    Result<List<QuestionSnapDTO>> questionsSample(@RequestParam("position") String position,
+    QuestionSampleResult questionsSample(@RequestParam("position") String position,
                                                   @RequestParam(value = "categoryId", required = false) Long categoryId,
                                                   @RequestParam(value = "difficulty", required = false) Integer difficulty,
                                                   @RequestParam("count") Integer count);

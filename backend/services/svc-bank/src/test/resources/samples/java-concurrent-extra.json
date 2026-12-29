@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "concurrent",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "concurrent",
+      "title": "synchronized 的锁升级过程是怎样的？偏向锁、轻量级锁、重量级锁分别解决什么问题？",
+      "difficulty": 3,
+      "frequency": 1,
+      "quickAnswer": "synchronized 依赖对象头的 Mark Word 做锁状态机：无锁 → 偏向锁（单线程重复进入，只记线程 id）→ 轻量级锁（交替竞争，CAS 自旋）→ 重量级锁（激烈竞争，阻塞挂起走操作系统互斥量）。升级不可逆，用逐级加码换取不同竞争烈度下的最优开销。",
+      "deepAnalysis": "对象头 Mark Word 的最后几位标记锁状态。偏向锁：当锁始终由同一线程获取时，只需第一次 CAS 把线程 id 写入 Mark Word，之后该线程再进入无需任何同步操作，几乎零成本，适合「始终单线程访问」的场景；一旦有第二个线程竞争，撤销偏向并升级。轻量级锁：线程在栈帧里划出 Lock Record，用 CAS 把 Mark Word 换成指向 Lock Record 的指针，获取失败则自旋重试片刻，适合线程交替持有锁、临界区极短的场景，避免阻塞带来的上下文切换。重量级锁：自旋失败后膨胀为互斥量实现，未抢到的线程挂起阻塞，由操作系统调度唤醒，适合长临界区与高竞争，但挂起唤醒开销大。膨胀是单向不可逆的。JDK 15 起偏向锁默认禁用并进入弃置流程：其撤销需要安全点，在高并发现代应用中维护成本超过收益。锁优化还有自适应自旋、锁消除（逃逸分析去除无共享对象的锁）与锁粗化（合并相邻加锁段）。",
+      "followUps": [
+        {
+          "question": "偏向锁为什么被移除了？",
+          "hint": "撤销偏向需要全局安全点，批处理类负载实测收益为负，维护成本高于收益。"
+        },
+        {
+          "question": "如何观测锁膨胀？",
+          "hint": "JOL 查看对象头标记位，或对高竞争锁用 JFR/异步 profiler 观察阻塞热点。"
+        }
+      ],
+      "codeExample": "```java\nimport java.util.concurrent.locks.ReentrantLock;\n\n/** 公平锁/非公平锁与 tryLock 超时语义演示（synchronized 无超时能力的对照，JDK 17 验证） */\npublic class LockDemo {\n    private static final ReentrantLock LOCK = new ReentrantLock();\n\n    public static void main(String[] args) throws InterruptedException {\n        Thread holder = new Thread(() -> {\n            LOCK.lock();\n            try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }\n            finally { LOCK.unlock(); }\n        });\n        holder.start();\n        Thread.sleep(50);\n        // tryLock 带超时：拿不到就放弃，避免无限等待（synchronized 做不到）\n        boolean got = LOCK.tryLock();\n        System.out.println(\"立即获取=\" + got);\n        holder.join();\n    }\n}\n```",
+      "versionDiff": "JDK 15 起偏向锁默认禁用（JEP 374），新生代对象不再偏向；轻量级与重量级语义保持不变。",
+      "knowledgeSlug": "synchronized-lock",
+      "relatedKnowledge": [
+        "aqs-cas"
+      ],
+      "tags": [
+        "并发",
+        "高频"
+      ],
+      "enterpriseTags": [
+        "字节跳动"
+      ]
+    },
+    {
+      "position": "java",
+      "categorySlug": "concurrent",
+      "title": "volatile 关键字保证了什么？它和 synchronized 的区别是什么？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "volatile 保证可见性与有序性：写立即刷回主内存并使其他核心缓存行失效，读走主内存，且通过内存屏障禁止指令重排；但不保证原子性，count++ 这类复合操作仍会丢失更新。synchronized 三者全保证，volatile 是轻量的单变量可见性方案。",
+      "deepAnalysis": "可见性层面：Java 内存模型允许每个线程把变量缓存在工作内存，普通变量的写对其他线程不保证立即可见；volatile 写会在写入后插入 Store 屏障把值刷出，volatile 读插入 Load 屏障绕过缓存，实现写后立即可见。有序性层面：编译器与 CPU 都会重排指令，volatile 通过在读写前后插入内存屏障，保证 volatile 写之前的普通写不会被重排到它之后（happens-before 规则：volatile 写先行发生于后续对同一变量的读），典型应用是双检锁单例里把实例字段标为 volatile，防止「分配内存—初始化—赋引用」被重排成「赋引用—初始化」导致其他线程拿到半初始化对象。原子性层面：volatile 完全不管——自增是读改写三步，两个线程交错执行必然丢更新，需要 AtomicInteger（底层 CAS）或锁。与 synchronized 的取舍：volatile 无阻塞、无互斥，适合一写多读的状态标志、发布只读引用；需要复合操作原子性或临界区保护时必须用锁或 CAS。",
+      "followUps": [
+        {
+          "question": "双检锁单例为什么必须加 volatile？",
+          "hint": "防止 new 的三步（分配/初始化/赋引用）重排，别的线程拿到未初始化完成的引用。"
+        },
+        {
+          "question": "volatile 能替代锁吗？",
+          "hint": "只能替代「单变量读写」场景的锁，复合操作与多变量一致性仍需锁或 CAS。"
+        }
+      ],
+      "knowledgeSlug": "volatile-jmm",
+      "relatedKnowledge": [
+        "synchronized-lock"
+      ],
+      "tags": [
+        "并发",
+        "JMM"
+      ],
+      "enterpriseTags": [
+        "美团"
+      ],
+      "codeExample": "```java\npublic class VolatileDemo {\n    private static volatile boolean running = true;   // 可见性：停止信号跨线程立即可见\n\n    public static void main(String[] args) throws Exception {\n        Thread worker = new Thread(() -> {\n            while (running) { /* 自旋等待停止信号 */ }\n            System.out.println(\"stopped\");\n        });\n        worker.start();\n        running = false;   // volatile 写：保证 worker 读到新值\n        worker.join();\n    }\n}\n```"
+    },
+    {
+      "position": "java",
+      "categorySlug": "concurrent",
+      "title": "ThreadLocal 为什么会导致内存泄漏？应该如何正确使用？",
+      "difficulty": 3,
+      "frequency": 1,
+      "quickAnswer": "ThreadLocalMap 的 key 是 ThreadLocal 的弱引用，value 是强引用。线程长期存活（尤其线程池复用）时，key 被回收变成 null，value 及其引用链仍被线程强持有无法回收，造成泄漏。规范做法是每次用完在 finally 中调用 remove。",
+      "deepAnalysis": "每个 Thread 内部有一张 ThreadLocalMap，entry 的 key 指向 ThreadLocal 对象本身且是弱引用，value 是强引用。当外部不再持有 ThreadLocal 强引用时，key 会在下次 GC 被回收，entry 退化为 key=null 的陈旧条目；而线程若长期存活（线程池核心线程几乎永不销毁），value 就沿着 Thread → ThreadLocalMap → entry → value 的强引用链一直无法回收。设计上 Map 已经做了自愈：get/set 时探测到 key=null 的陈旧条目会清理，且探测式清理与启发式清理会顺带清扫邻近槽位，但这依赖后续调用发生，不调用就可能一直泄漏。工程规范：把 ThreadLocal 用 private static final 修饰保证引用稳定并避免重复创建实例；用完必须 remove，在线程池场景放在 finally 里；不要把大对象塞进 ThreadLocal。另一个高频坑是线程池复用导致的「脏数据」：上一个任务不 remove，下一个任务读到残留值，这在用户上下文透传场景等于串号事故。",
+      "followUps": [
+        {
+          "question": "InheritableThreadLocal 和 TransmittableThreadLocal 解决什么问题？",
+          "hint": "前者父子线程继承，后者解决线程池复用场景上下文传递，需配合 TtlRunnable 包装。"
+        },
+        {
+          "question": "为什么 key 要设计成弱引用而不是强引用？",
+          "hint": "弱引用至少让 key 能被回收并触发陈旧条目自愈；强引用会让 ThreadLocal 对象本身也泄漏。"
+        }
+      ],
+      "codeExample": "```java\nimport java.util.concurrent.ExecutorService;\nimport java.util.concurrent.Executors;\n\n/** 线程池复用 + remove 规范演示（JDK 17 编译运行验证） */\npublic class ThreadLocalDemo {\n    private static final ThreadLocal<String> CTX = new ThreadLocal<>();\n\n    public static void main(String[] args) throws Exception {\n        ExecutorService pool = Executors.newFixedThreadPool(1);\n        Runnable task = () -> {\n            try {\n                System.out.println(\"enter=\" + CTX.get());   // 上个任务未清理则读到残留\n                CTX.set(\"req-\" + Thread.currentThread().getName());\n                System.out.println(\"set done\");\n            } finally {\n                CTX.remove();   // 规范：线程池场景必须 finally 清理\n            }\n        };\n        pool.submit(task).get();\n        pool.submit(task).get();\n        pool.shutdown();\n    }\n}\n```",
+      "pitfalls": "误区：认为弱引用解决了泄漏（只回收 key，value 仍强引用链持有）；认为 get 不到的数据就自动回收了（陈旧条目要靠后续操作触发清理）。",
+      "knowledgeSlug": "threadlocal",
+      "relatedKnowledge": [
+        "thread-pool"
+      ],
+      "tags": [
+        "并发",
+        "高频"
+      ]
+    }
+  ]
+}

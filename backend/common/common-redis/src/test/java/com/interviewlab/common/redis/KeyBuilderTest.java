@@ -5,16 +5,16 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** KeyBuilder：lab:{svc}:{domain}:{key} 强制格式（02 §9）。 */
+/** KeyBuilder：v2:{svc}:{domain}:{key} 强制格式（02 §9）。 */
 class KeyBuilderTest {
 
     @Test
     void should_build_standard_key_format() {
         assertThat(KeyBuilder.build("user", "auth", "blacklist:abc")).
-                isEqualTo("lab:user:auth:blacklist:abc");
+                isEqualTo("v2:user:auth:blacklist:abc");
         // key 段可含冒号（业务子键），svc/domain 段不可
         assertThat(KeyBuilder.build(KeyBuilder.SVC_AI, KeyBuilder.DOMAIN_QUOTA, "20261227:1001"))
-                .isEqualTo("lab:ai:quota:20261227:1001");
+                .isEqualTo("v2:ai:quota:20261227:1001");
     }
 
     @Test
@@ -39,6 +39,6 @@ class KeyBuilderTest {
         assertThat(KeyBuilder.SVC_EXAM).isEqualTo("exam");
         assertThat(KeyBuilder.SVC_AI).isEqualTo("ai");
         assertThat(KeyBuilder.SVC_ADMIN).isEqualTo("admin");
-        assertThat(KeyBuilder.PREFIX).isEqualTo("lab");
+        assertThat(KeyBuilder.PREFIX).isEqualTo("v2");
     }
 }

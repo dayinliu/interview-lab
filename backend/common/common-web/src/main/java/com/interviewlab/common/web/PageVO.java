@@ -3,7 +3,7 @@ package com.interviewlab.common.web;
 import java.util.List;
 
 /**
- * 分页响应固定结构（03 §3.1）：
+ * 分页响应固定结构（03 §3.1，与 1.0 PageVO 兼容）：
  * {@code data = { "list": [...], "total": 1234, "page": 1, "size": 20 }}。
  */
 public class PageVO<T> {

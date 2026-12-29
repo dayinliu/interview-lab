@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "2.0",
+  "position": "java",
+  "categorySlug": "concurrent",
+  "questions": [
+    {
+      "position": "java",
+      "categorySlug": "concurrent",
+      "knowledgeSlug": "thread-pool",
+      "title": "线程池的核心参数有哪些？提交一个任务后的执行流程是怎样的？",
+      "difficulty": 2,
+      "frequency": 1,
+      "quickAnswer": "七参数：corePoolSize、maximumPoolSize、keepAliveTime、unit（时间单位）、workQueue、threadFactory、handler。执行流程：核心线程未满先建核心线程；满了先入队列；队列满了再建非核心线程直到最大值；线程数与队列都满才触发拒绝策略。",
+      "deepAnalysis": "ThreadPoolExecutor 七个核心参数：corePoolSize 核心线程数、maximumPoolSize 最大线程数、keepAliveTime+unit 非核心线程空闲存活时间与时间单位、workQueue 任务队列（有界如 ArrayBlockingQueue、无界如 LinkedBlockingQueue、同步移交 SynchronousQueue）、threadFactory（命名与守护属性，排查必备）、RejectedExecutionHandler 拒绝策略（AbortPolicy 抛异常、CallerRunsPolicy 调用者执行、DiscardPolicy 丢弃、DiscardOldestPolicy 丢最旧、可自定义）。执行流程：提交任务后若运行线程数 < corePoolSize 直接新建核心线程执行；否则尝试入队；入队失败且线程数 < maximumPoolSize 则新建非核心线程；仍失败执行拒绝策略。注意顺序是「先入队再扩容」，与直觉的「先扩容再入队」相反。实践中禁止用 Executors 快捷方法：newFixedThreadPool 与 newSingleThreadExecutor 用无界队列可能堆积 OOM，newCachedThreadPool 最大线程数为 Integer.MAX_VALUE 可能创建海量线程；应手动 new ThreadPoolExecutor 并按任务类型定参数——CPU 密集取 N+1，IO 密集取 2N 左右并结合压测调整。",
+      "caseStudy": "订单导出服务曾用 newFixedThreadPool(10)，大促期间队列无限堆积导致内存告警；改为有界队列+CallerRunsPolicy 后，堆积转为上游限速，服务恢复稳定。",
+      "codeExample": "```java\nimport java.util.concurrent.ArrayBlockingQueue;\nimport java.util.concurrent.ThreadPoolExecutor;\nimport java.util.concurrent.TimeUnit;\nimport java.util.concurrent.atomic.AtomicInteger;\n\n/** 先入队再扩容演示：core=2, queue=2, max=4（JDK 17 编译运行验证） */\npublic class ThreadPoolDemo {\n    public static void main(String[] args) {\n        AtomicInteger seq = new AtomicInteger(1);\n        ThreadPoolExecutor pool = new ThreadPoolExecutor(\n                2, 4, 60, TimeUnit.SECONDS,\n                new ArrayBlockingQueue<>(2),\n                r -> new Thread(r, \"demo-\" + seq.getAndIncrement()),\n                new ThreadPoolExecutor.CallerRunsPolicy());\n        for (int i = 1; i <= 6; i++) {\n            final int id = i;\n            pool.execute(() -> {\n                System.out.println(Thread.currentThread().getName() + \" run \" + id);\n                try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }\n            });\n        }\n        pool.shutdown();\n    }\n}\n```",
+      "pitfalls": "误区：以为队列满才扩容到 max（实际是先尝试入队，队满才扩）；把七个参数数漏 unit（时间单位）；认为 CallerRunsPolicy 一定安全（会拖慢调用线程，Web 场景可能反压到 Tomcat 线程池）；生产用 Executors 默认工厂导致线程名全是 pool-1-thread-N 无法排查。",
+      "followUps": [
+        {
+          "question": "如何让核心线程也能被回收？",
+          "hint": "allowCoreThreadTimeOut(true)。"
+        },
+        {
+          "question": "如何优雅关闭线程池？",
+          "hint": "shutdown 停止接收并等待完成，配合 awaitTermination，超时再 shutdownNow 中断。"
+        }
+      ],
+      "versionDiff": "线程池机制自 JDK 5 引入后长期稳定；JDK 21 引入虚拟线程（Project Loom），IO 密集型场景可用虚拟线程替代大容量线程池，但 CPU 密集仍适用传统线程池。",
+      "relatedKnowledge": [
+        "aqs-cas",
+        "threadlocal"
+      ]
+    }
+  ]
+}

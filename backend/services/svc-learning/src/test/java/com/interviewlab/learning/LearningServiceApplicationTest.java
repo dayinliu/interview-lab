@@ -29,6 +29,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class LearningServiceApplicationTest {
 
+    // M3 起上下文含业务 Bean（Service/Mapper）：离线切片以 @MockBean 桩掉存储边界
+    // （与 svc-bank/svc-user 离线切片同款，业务行为归 L2）
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.FavoriteMapper favoriteMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.LearnRecordMapper learnRecordMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.WrongBookMapper wrongBookMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.NoteMapper noteMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.ReviewPlanMapper reviewPlanMapper;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.interviewlab.learning.mapper.RouteProgressMapper routeProgressMapper;
+
     @Autowired
     private Environment environment;
 
@@ -49,7 +64,7 @@ class LearningServiceApplicationTest {
     void frozenPortAndServiceNameAreConfigured() {
         assertThat(frozenConfig().getProperty("server.port")).isEqualTo("8103");
         assertThat(environment.getProperty("spring.application.name")).isEqualTo("svc-learning");
-        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("INTERVIEW_LAB_GROUP");
+        assertThat(environment.getProperty("spring.cloud.nacos.discovery.group")).isEqualTo("V2_GROUP");
     }
 
     @Test

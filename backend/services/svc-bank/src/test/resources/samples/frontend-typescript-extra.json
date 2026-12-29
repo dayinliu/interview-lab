@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "2.0",
+  "position": "frontend",
+  "categorySlug": "typescript",
+  "questions": [
+    {
+      "position": "frontend",
+      "categorySlug": "typescript",
+      "title": "TypeScript 的泛型约束有哪些手段？keyof 和 extends 联合使用能做什么？",
+      "difficulty": 3,
+      "frequency": 2,
+      "quickAnswer": "泛型约束用 extends 限定参数范围：keyof T 约束键名、索引访问 T[K] 约束返回类型、默认类型兜底、条件类型与 infer 推导实现复杂抽取。组合起来可写 Partial/Pick 这类类型工具，实现编译期的精确类型安全。",
+      "deepAnalysis": "基础约束是 <T extends SomeShape>，让泛型至少具备某些成员； keyof T 把对象类型的键联合成字面量类型，与 K extends keyof T 组合后函数只能接受合法键名，返回值用 T[K] 精确关联——Pick 的实现 <K extends keyof T> 即此模式。类型工具的实现思路要会手写：Partial 用映射类型把每个属性变可选；Required 反向用 -? 移除修饰符；Readonly 同理加 readonly；Omit 借 Exclude 从键联合里剔除；ReturnType 用条件类型 infer R 推导函数返回类型。条件类型 A extends B ? X : Y 支持分布式行为（裸类型参数在联合上分发），Exclude 正是靠分发逐个比对。默认类型 <T = string> 在未推断时兜底。模板字面量类型（4.1 起）能对字符串类型做拼接变换，配合 keyof 生成事件名联合等。使用原则：泛型是为「输入输出类型关联」服务的，不是越抽象越好；公共工具类型优先复用内置的 Partial/Pick/Record，避免重复造轮子造成团队心智负担。",
+      "followUps": [
+        {
+          "question": "Record<string, unknown> 和 any 有什么区别？",
+          "hint": "Record 保留键的存在性与统一的值类型约束，仍受类型检查；any 完全放弃检查。"
+        },
+        {
+          "question": "infer 在什么位置才能使用？",
+          "hint": "只能在 extends 条件类型的子句里使用，用于占位待推导的类型位置。"
+        }
+      ],
+      "codeExample": "```ts\n// 泛型约束与类型工具手写（TypeScript 5.x 编译验证）\nfunction pickProp<T, K extends keyof T>(obj: T, key: K): T[K] {\n  return obj[key]           // 键名与返回类型精确关联\n}\n\ntype MyPartial<T> = { [K in keyof T]?: T[K] }\ntype MyPick<T, K extends keyof T> = { [P in K]: T[P] }\ntype MyReturnType<F> = F extends (...args: never[]) => infer R ? R : never\n\nconst user = { id: 1, name: 'a', active: true }\nconst n = pickProp(user, 'id')      // number\nconst partialUser: MyPartial<typeof user> = { name: 'b' }\ntype Picked = MyPick<typeof user, 'id' | 'name'>\ntype FnReturn = MyReturnType<() => Promise<string>>  // Promise<string>\n```",
+      "knowledgeSlug": "ts-type-system",
+      "tags": [
+        "TS",
+        "类型"
+      ]
+    }
+  ]
+}

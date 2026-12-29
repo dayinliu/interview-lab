@@ -1,18 +1,20 @@
 package com.interviewlab.bank;
 
-import com.interviewlab.common.security.JwtAutoConfiguration;
 import com.interviewlab.api.contract.client.OpsAuditInternalClient;
+import com.interviewlab.bank.config.BankServiceProperties;
+import com.interviewlab.common.security.JwtAutoConfiguration;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 /**
- * bank-service 启动入口（svc-bank :8102，逻辑库 lab_bank，Redis db1）。
+ * bank-service 启动入口（svc-bank :8102，逻辑库 v2_bank，Redis db1）。
  *
- * <p>M0-1 空壳：仅验证「可启动 + 可注册 Nacos + /actuator/health 与 /v3/api-docs 可达」。
- * 业务实现（岗位/分类/知识点树/9 维题目/标签/全文搜索/lab 导入 upsert/质检机检/
- * 路线与题单内容）自 M1+ 里程碑按 02 §2 职责边界逐步填充，本类不承载业务。</p>
+ * <p>M2 全量业务：岗位/分类/知识点树（B1~B3/B23~B26）、9 维题目（B4~B7/B12~B17）、
+ * 标签、路线与题单内容（B8~B11/B27~B30）、v2 导入 upsert（B18~B20，07 §2~§5 机检管线）、
+ * 质检工作台（B21/B22）、internal 快照与统计（B31~B34）。</p>
  *
  * <p>排除 JwtAutoConfiguration：02 §4 冻结——JWT_SECRET 仅注入 gateway 与 svc-user，
  * 任何业务服务不得解析 Token，只读网关透传头（common-security UserContext）；
@@ -21,6 +23,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
 @EnableDiscoveryClient
 // Feign 装配显式收口（02 §8 / rev-arch R1：只装配本服务实际消费的 Client，防依赖环）
 @EnableFeignClients(clients = {OpsAuditInternalClient.class})
+@EnableConfigurationProperties(BankServiceProperties.class)
 @SpringBootApplication(exclude = JwtAutoConfiguration.class)
 public class BankServiceApplication {
 

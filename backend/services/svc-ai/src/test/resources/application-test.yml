@@ -15,7 +15,7 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
       - com.interviewlab.common.redis.RedisCommonAutoConfiguration
 
-lab:
+v2:
   ai:
     upstream:
       # 仅测试占位（非真实 Key），验证配置绑定不因缺省失败

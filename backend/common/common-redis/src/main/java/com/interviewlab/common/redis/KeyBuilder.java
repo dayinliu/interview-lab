@@ -3,13 +3,13 @@ package com.interviewlab.common.redis;
 import java.util.regex.Pattern;
 
 /**
- * Redis Key 规范（02 §9，冻结）：强制格式 {@code lab:{svc}:{domain}:{key}}，
- * 如 {@code lab:ai:quota:20261227:1001}。段名非空且不含空白/冒号；
+ * Redis Key 规范（02 §9，冻结）：强制格式 {@code v2:{svc}:{domain}:{key}}，
+ * 如 {@code v2:ai:quota:20261227:1001}。段名非空且不含空白/冒号；
  * 各服务只写自己 db 的分区（禁止跨 db 写）。
  */
 public final class KeyBuilder {
 
-    public static final String PREFIX = "lab";
+    public static final String PREFIX = "v2";
 
     // 服务前缀常量（与 02 §2 服务拆分一致）
     public static final String SVC_GATEWAY = "gateway";
@@ -31,9 +31,9 @@ public final class KeyBuilder {
     }
 
     /**
-     * 构造合法 key：{@code lab:{svc}:{domain}:{key}}。
+     * 构造合法 key：{@code v2:{svc}:{domain}:{key}}。
      * svc/domain 段：非空且不含空白/冒号；key 段：非空且不含空白，
-     * 可含冒号子键（02 §9 示例 {@code lab:ai:quota:20261227:1001}）。
+     * 可含冒号子键（02 §9 示例 {@code v2:ai:quota:20261227:1001}）。
      *
      * @throws IllegalArgumentException 段名非法
      */

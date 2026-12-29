@@ -124,7 +124,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-user :8101（lab_user / db0）——唯一持有 JWT_SECRET 的业务服务（02 §4）
+  # svc-user :8101（v2_user / db0）——唯一持有 JWT_SECRET 的业务服务（02 §4）
   svc-user:
     build:
       context: ..
@@ -166,7 +166,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-bank :8102（lab_bank / db1）——全文检索+导入，预算 512m/-Xmx384m（02 §10）
+  # svc-bank :8102（v2_bank / db1）——全文检索+导入，预算 512m/-Xmx384m（02 §10）
   svc-bank:
     build:
       context: ..
@@ -205,7 +205,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-learning :8103（lab_learn / db2）
+  # svc-learning :8103（v2_learn / db2）
   svc-learning:
     build:
       context: ..
@@ -244,7 +244,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-exam :8104（lab_exam / db3）
+  # svc-exam :8104（v2_exam / db3）
   svc-exam:
     build:
       context: ..
@@ -283,7 +283,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-ai :8105（lab_ai / db4）——AI 上游 Key 仅注入本服务
+  # svc-ai :8105（v2_ai / db4）——AI 上游 Key 仅注入本服务
   svc-ai:
     build:
       context: ..
@@ -324,7 +324,7 @@ services:
     networks: [lab-net]
     restart: unless-stopped
 
-  # svc-admin :8106（lab_ops / db5）——汇聚层，单向向下聚合（02 §8）
+  # svc-admin :8106（v2_ops / db5）——汇聚层，单向向下聚合（02 §8）
   svc-admin:
     build:
       context: ..
@@ -378,3 +378,26 @@ services:
     mem_limit: 256m
     networks: [lab-net]
     restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    image: lab-frontend:2.0.0-local
+    container_name: lab-frontend
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3080}:80"   # 避让 1.0 前端端口；仅回环
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/healthz || exit 1"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    mem_limit: 128m
+    networks: [lab-net]
+    restart: unless-stopped
+

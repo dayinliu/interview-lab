@@ -17,6 +17,8 @@ import com.interviewlab.common.web.ErrorCode;
 import com.interviewlab.common.web.Result;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
@@ -40,9 +42,30 @@ class InternalClientFallbackTest {
     void bank_fallback_should_degrade_all_methods_with_g5301() {
         BankInternalClient fallback = new BankInternalClientFallbackFactory().create(CAUSE);
         assertThat(fallback.questionsBatch("1,2").getCode()).isEqualTo("G5301");
-        assertThat(fallback.questionsSample("java", 5L, 2, 10).getCode()).isEqualTo("G5301");
+        com.interviewlab.api.contract.dto.QuestionSampleResult sample = fallback.questionsSample("java", 5L, 2, 10);
+        assertThat(sample.getCode()).isEqualTo("G5301");
+        assertThat(sample.isShort()).isFalse();   // 降级响应同样显式输出 short 布尔（非不足语义）
         assertThat(fallback.statsSummary().getCode()).isEqualTo("G5301");
         assertThat(fallback.statsTrend(30).getCode()).isEqualTo("G5301");
+    }
+
+    @Test
+    void question_sample_result_should_serialize_envelope_shape_with_short_flag() {
+        // B32 专用响应（05 契约「不足时返回全部并附 short=true」）：envelope 形制 + 顶层 short
+        com.interviewlab.api.contract.dto.QuestionSampleResult ok =
+                com.interviewlab.api.contract.dto.QuestionSampleResult.ok(
+                        List.of(new com.interviewlab.api.contract.dto.QuestionSnapDTO(
+                                1L, "题", 2, "java", 11L, "集合框架", 1)), true);
+        assertThat(ok.isSuccess()).isTrue();
+        assertThat(ok.isShort()).isTrue();
+        assertThat(ok.getData()).hasSize(1);
+        assertThat(ok.getCode()).isEqualTo(0);
+        assertThat(ok.getTimestamp()).isNotBlank();
+        // 空结果：short 恒输出（不足语义显式化）
+        com.interviewlab.api.contract.dto.QuestionSampleResult empty =
+                com.interviewlab.api.contract.dto.QuestionSampleResult.ok(List.of(), true);
+        assertThat(empty.isShort()).isTrue();
+        assertThat(empty.getData()).isEmpty();
     }
 
     @Test

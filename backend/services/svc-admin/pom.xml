@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  svc-admin：admin-service :8106，逻辑库 lab_ops，Redis db5（02 §2/§3/§9，项目规范）。
+  svc-admin：admin-service :8106，逻辑库 v2_ops，Redis db5（02 §2/§3/§9，v2.0.0-frozen）。
   M0-1 空壳：可启动、可注册 Nacos、暴露 /actuator/health 与 /v3/api-docs；
   驾驶舱聚合（Feign 拉各服务统计）/审计日志归口/系统配置自 M1+ 填充。
 
@@ -15,13 +15,13 @@
     <parent>
         <groupId>com.interviewlab</groupId>
         <artifactId>interview-lab-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>2.0.0-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
     <artifactId>svc-admin</artifactId>
     <name>svc-admin</name>
-    <description>admin-service：驾驶舱聚合/审计日志归口/系统配置（:8106, lab_ops）</description>
+    <description>admin-service：驾驶舱聚合/审计日志归口/系统配置（:8106, v2_ops）</description>
 
     <dependencies>
         <!-- Web（Servlet 栈）+ 参数校验（GlobalExceptionHandler 的 ConstraintViolation
@@ -118,6 +118,43 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+
+            <!-- 单元测试（surefire）：排除 *IT，集成测试交给 failsafe（06 §1 四层体系，沿用 svc-user/svc-bank 配置） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*IT.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+
+            <!-- 集成测试（failsafe）：L2 *IT 经 mvn verify 执行，失败即构建失败（06 §3）。
+                 版本显式冻结 3.2.5 与 interview-lab-parent 锁定的 surefire 同版；
+                 additionalClasspathElements 补回 target/classes（spring-boot repackage
+                 把业务类移入 BOOT-INF/classes 后 failsafe 类加载器不可见，同 svc-user/svc-bank 处理）；
+                 argLine 挂接父 POM prepare-agent 注入的 JaCoCo agent（append 模式），
+                 L1+L2 覆盖率合并进同一 jacoco.exec 参与本模块行覆盖统计。 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <version>${maven-surefire-plugin.version}</version>
+                <configuration>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <additionalClasspathElements>
+                        <additionalClasspathElement>${project.build.outputDirectory}</additionalClasspathElement>
+                    </additionalClasspathElements>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

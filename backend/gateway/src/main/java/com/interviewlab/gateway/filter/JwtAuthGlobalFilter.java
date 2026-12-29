@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
  *   <li>匿名白名单：登录/注册/刷新/微信系列、匿名只读题库接口（列表/搜索/岗位/分类/
  *       知识点树/路线/题单）、健康探针与 v3/api-docs；</li>
  *   <li><b>题目详情 {@code GET /api/bank/questions/{id}} 必须登录</b>：游客 403 B2101（引导登录，
- *       访客访问策略）；{@code questions/random} 等其余受保护路径走通用 401；</li>
+ *       1.0「游客白嫖防线」决策）；{@code questions/random} 等其余受保护路径走通用 401；</li>
  *   <li>受保护路径校验 Bearer Access Token：缺失/过期/签名非法/黑名单/必填 claim
  *       （uid、role）缺失 → 401 G0201；Refresh Token 不能当 Access 用；</li>
  *   <li>转发前<b>先清除客户端伪造的 X-User-Id/X-User-Name/X-User-Role 与
@@ -43,7 +43,7 @@ import java.util.regex.Pattern;
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
     public static final int ORDER = -200;
-    public static final String ATTR_PRINCIPAL = "lab.principal";
+    public static final String ATTR_PRINCIPAL = "v2.principal";
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthGlobalFilter.class);
 
