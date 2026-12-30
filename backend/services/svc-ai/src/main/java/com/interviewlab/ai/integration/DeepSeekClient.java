@@ -21,6 +21,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -71,12 +72,24 @@ public class DeepSeekClient implements AiUpstreamClient {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(properties.getUpstream().getConnectTimeoutSeconds()))
                 .build();
+        AiServiceProperties.Upstream cfg = properties.getUpstream();
         // jar 内默认规则随启动加载（02 §7：保证离线可用）
-        guard.registerRule(properties.getUpstream().getSentinelResource(),
-                properties.getUpstream().getBreakerErrorRatio(),
-                properties.getUpstream().getBreakerStatIntervalMs(),
-                properties.getUpstream().getBreakerMinRequestAmount(),
-                properties.getUpstream().getBreakerRecoverSeconds());
+        guard.registerRule(cfg.getSentinelResource(),
+                cfg.getBreakerErrorRatio(),
+                cfg.getBreakerStatIntervalMs(),
+                cfg.getBreakerMinRequestAmount(),
+                cfg.getBreakerRecoverSeconds());
+        AiServiceProperties.Fallback fb = cfg.getFallback();
+        if (fb != null
+                && fb.getSentinelResource() != null
+                && !fb.getSentinelResource().isBlank()
+                && !fb.getSentinelResource().equals(cfg.getSentinelResource())) {
+            guard.registerRule(fb.getSentinelResource(),
+                    cfg.getBreakerErrorRatio(),
+                    cfg.getBreakerStatIntervalMs(),
+                    cfg.getBreakerMinRequestAmount(),
+                    cfg.getBreakerRecoverSeconds());
+        }
     }
 
     @jakarta.annotation.PreDestroy
@@ -86,24 +99,119 @@ public class DeepSeekClient implements AiUpstreamClient {
 
     @Override
     public StreamAnswer stream(List<PromptMessage> messages, Consumer<String> onDelta) {
-        return guard.execute(properties.getUpstream().getSentinelResource(),
-                () -> doRequest(messages, true, onDelta));
+        Target primary = primaryTarget();
+        Target fallback = fallbackTarget();
+        if (primary != null) {
+            AtomicBoolean emitted = new AtomicBoolean(false);
+            Consumer<String> trackedDelta = text -> {
+                if (text != null && !text.isEmpty()) {
+                    emitted.set(true);
+                }
+                onDelta.accept(text);
+            };
+            try {
+                return guard.execute(primary.sentinelResource(),
+                        () -> doRequest(primary, messages, true, trackedDelta));
+            } catch (ClientAbortedException e) {
+                throw e;
+            } catch (UpstreamException primaryEx) {
+                if (fallback != null && !emitted.get()) {
+                    log.warn("[Upstream] 主上游流式首包前失败，自动回退备用上游 primaryModel={} fallbackModel={} fallbackEndpoint={}/chat/completions reason={}",
+                            primary.model(), fallback.model(), fallback.baseUrl(), primaryEx.getMessage());
+                    return guard.execute(fallback.sentinelResource(),
+                            () -> doRequest(fallback, messages, true, onDelta));
+                }
+                throw primaryEx;
+            }
+        }
+        if (fallback != null) {
+            return guard.execute(fallback.sentinelResource(),
+                    () -> doRequest(fallback, messages, true, onDelta));
+        }
+        Target defaultPrimary = rawPrimaryTarget();
+        return guard.execute(defaultPrimary.sentinelResource(),
+                () -> doRequest(defaultPrimary, messages, true, onDelta));
     }
 
     @Override
     public SyncAnswer complete(List<PromptMessage> messages) {
-        StreamAnswer answer = guard.execute(properties.getUpstream().getSentinelResource(),
-                () -> doRequest(messages, false, null));
+        Target primary = primaryTarget();
+        Target fallback = fallbackTarget();
+        StreamAnswer answer;
+        if (primary != null) {
+            try {
+                answer = guard.execute(primary.sentinelResource(),
+                        () -> doRequest(primary, messages, false, null));
+            } catch (UpstreamException primaryEx) {
+                if (fallback != null) {
+                    log.warn("[Upstream] 主上游同步调用失败，自动回退备用上游 primaryModel={} fallbackModel={} fallbackEndpoint={}/chat/completions reason={}",
+                            primary.model(), fallback.model(), fallback.baseUrl(), primaryEx.getMessage());
+                    answer = guard.execute(fallback.sentinelResource(),
+                            () -> doRequest(fallback, messages, false, null));
+                } else {
+                    throw primaryEx;
+                }
+            }
+        } else if (fallback != null) {
+            answer = guard.execute(fallback.sentinelResource(),
+                    () -> doRequest(fallback, messages, false, null));
+        } else {
+            Target defaultPrimary = rawPrimaryTarget();
+            answer = guard.execute(defaultPrimary.sentinelResource(),
+                    () -> doRequest(defaultPrimary, messages, false, null));
+        }
         return new SyncAnswer(answer.content(), answer.promptTokens(), answer.completionTokens());
     }
 
     // ---- 内部实现 ----
 
-    private StreamAnswer doRequest(List<PromptMessage> messages, boolean stream,
+    private record Target(String role, String baseUrl, String model, String apiKey, String sentinelResource) {
+    }
+
+    private Target primaryTarget() {
+        AiServiceProperties.Upstream cfg = properties.getUpstream();
+        if (!cfg.hasPrimary()) {
+            return null;
+        }
+        return new Target("primary", normalizeBaseUrl(cfg.getBaseUrl()), cfg.getModel(),
+                cfg.resolvePrimaryApiKey(), cfg.getSentinelResource());
+    }
+
+    private Target rawPrimaryTarget() {
+        AiServiceProperties.Upstream cfg = properties.getUpstream();
+        return new Target("primary", normalizeBaseUrl(cfg.getBaseUrl()), cfg.getModel(),
+                cfg.resolvePrimaryApiKey(), cfg.getSentinelResource());
+    }
+
+    private Target fallbackTarget() {
+        AiServiceProperties.Upstream cfg = properties.getUpstream();
+        if (!cfg.hasFallback()) {
+            return null;
+        }
+        AiServiceProperties.Fallback fb = cfg.getFallback();
+        String resource = (fb.getSentinelResource() == null || fb.getSentinelResource().isBlank())
+                ? "ai-upstream-fallback"
+                : fb.getSentinelResource();
+        return new Target("fallback", normalizeBaseUrl(fb.getBaseUrl()), fb.getModel(),
+                cfg.resolveFallbackApiKey(), resource);
+    }
+
+    private static String normalizeBaseUrl(String baseUrl) {
+        if (baseUrl == null) {
+            return "";
+        }
+        String trimmed = baseUrl.trim();
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private StreamAnswer doRequest(Target target, List<PromptMessage> messages, boolean stream,
                                    Consumer<String> onDelta) {
         AiServiceProperties.Upstream cfg = properties.getUpstream();
         ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", cfg.getModel());
+        body.put("model", target.model());
         body.put("stream", stream);
         body.put("max_tokens", cfg.getMaxTokens());
         ArrayNode array = body.putArray("messages");
@@ -114,16 +222,16 @@ public class DeepSeekClient implements AiUpstreamClient {
         }
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(cfg.getBaseUrl() + "/chat/completions"))
+                .uri(URI.create(target.baseUrl() + "/chat/completions"))
                 .timeout(Duration.ofSeconds(cfg.getStreamTimeoutSeconds()))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + cfg.getApiKey())
+                .header("Authorization", "Bearer " + target.apiKey())
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
                 .build();
 
         // 调用方不可见 Key：仅记端点与模型（脱敏红线 03 §5，AI 上游 Key 禁落日志）
-        log.info("[Upstream] 请求上游 stream={} model={} endpoint={}/chat/completions",
-                stream, cfg.getModel(), cfg.getBaseUrl());
+        log.info("[Upstream] 请求上游 role={} stream={} model={} endpoint={}/chat/completions",
+                target.role(), stream, target.model(), target.baseUrl());
 
         long deadlineNanos = System.nanoTime()
                 + Duration.ofSeconds(cfg.getStreamTimeoutSeconds()).toNanos();

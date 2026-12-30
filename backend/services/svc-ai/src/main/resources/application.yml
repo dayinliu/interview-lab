@@ -59,6 +59,7 @@ v2:
     enabled: ${AI_ENABLED:true}
     upstream:
       api-key: ${DEEPSEEK_API_KEY:}
+      api-key-file: ${AI_API_KEY_FILE:}
       model: ${AI_MODEL:deepseek-chat}
       base-url: ${AI_BASE_URL:https://api.deepseek.com}
       max-tokens: ${AI_MAX_TOKENS:8192}          # .env.example AI_MAX_TOKENS 对齐（rev-sec R1）
@@ -71,6 +72,13 @@ v2:
       breaker-stat-interval-ms: 10000
       breaker-min-request-amount: 10
       breaker-recover-seconds: 10
+      # 备用上游（主上游额度耗尽/不可用/熔断时自动回退；均为空则不启用）
+      fallback:
+        api-key: ${AI_FALLBACK_API_KEY:}
+        api-key-file: ${AI_FALLBACK_API_KEY_FILE:}
+        model: ${AI_FALLBACK_MODEL:}
+        base-url: ${AI_FALLBACK_BASE_URL:}
+        sentinel-resource: ${AI_FALLBACK_SENTINEL_RESOURCE:ai-upstream-fallback}
     quota:
       # 配额默认值（运行时经 I13 管理端改写 Redis；yml 值仅在无任何快照时兜底）
       chat-daily-limit: ${AI_CHAT_DAILY_LIMIT:20}

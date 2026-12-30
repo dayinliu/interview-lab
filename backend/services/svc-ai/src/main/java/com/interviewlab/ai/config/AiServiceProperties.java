@@ -2,6 +2,11 @@ package com.interviewlab.ai.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * svc-ai 配置绑定（v2.ai.*，凭据红线 03 §7：DEEPSEEK_API_KEY 等一律环境变量注入）。
  *
@@ -47,17 +52,28 @@ public class AiServiceProperties {
         this.quota = quota;
     }
 
+    /** AI 功能已开启且主上游或备用上游至少有一路配置了有效 Key。 */
+    public boolean isUpstreamConfigured() {
+        return enabled && upstream != null && upstream.isConfigured();
+    }
+
     /** DeepSeek 兼容上游（OpenAI /chat/completions 形制）。 */
     public static class Upstream {
 
-        /** 上游 API Key（环境变量 DEEPSEEK_API_KEY；为空 = 功能未开放）。 */
+        /** 上游 API Key（环境变量 DEEPSEEK_API_KEY；为空 = 尝试 apiKeyFile 或备用上游）。 */
         private String apiKey = "";
+
+        /** 上游 API Key 只读文件路径（环境变量 AI_API_KEY_FILE；可选，用于密钥文件挂载）。 */
+        private String apiKeyFile = "";
 
         /** 模型名（环境变量 AI_MODEL）。 */
         private String model = "deepseek-chat";
 
         /** 上游端点 base-url（环境变量可覆盖，测试指向桩服务）。 */
         private String baseUrl = "https://api.deepseek.com";
+
+        /** 备用上游配置（主上游不可用/429/熔断时自动回退）。 */
+        private Fallback fallback = new Fallback();
 
         /** 单次调用 max_tokens。 */
         private int maxTokens = 8192;
@@ -92,6 +108,77 @@ public class AiServiceProperties {
 
         public void setApiKey(String apiKey) {
             this.apiKey = apiKey;
+        }
+
+        public String getApiKeyFile() {
+            return apiKeyFile;
+        }
+
+        public void setApiKeyFile(String apiKeyFile) {
+            this.apiKeyFile = apiKeyFile;
+        }
+
+        public Fallback getFallback() {
+            return fallback;
+        }
+
+        public void setFallback(Fallback fallback) {
+            this.fallback = fallback;
+        }
+
+        /** 解析主上游有效 Key（优先 apiKey，其次 apiKeyFile）。 */
+        public String resolvePrimaryApiKey() {
+            return resolveKey(apiKey, apiKeyFile);
+        }
+
+        /** 解析备用上游有效 Key（优先 fallback.apiKey，其次 fallback.apiKeyFile）。 */
+        public String resolveFallbackApiKey() {
+            if (fallback == null) {
+                return "";
+            }
+            return resolveKey(fallback.getApiKey(), fallback.getApiKeyFile());
+        }
+
+        public boolean hasPrimary() {
+            return !resolvePrimaryApiKey().isBlank()
+                    && baseUrl != null && !baseUrl.isBlank()
+                    && model != null && !model.isBlank();
+        }
+
+        public boolean hasFallback() {
+            return fallback != null
+                    && !resolveFallbackApiKey().isBlank()
+                    && fallback.getBaseUrl() != null && !fallback.getBaseUrl().isBlank()
+                    && fallback.getModel() != null && !fallback.getModel().isBlank();
+        }
+
+        public boolean isConfigured() {
+            return hasPrimary() || hasFallback();
+        }
+
+        public String activeDisplayModel() {
+            if (hasPrimary()) {
+                return model;
+            }
+            if (hasFallback()) {
+                return fallback.getModel();
+            }
+            return model;
+        }
+
+        private static String resolveKey(String inlineKey, String keyFile) {
+            if (inlineKey != null && !inlineKey.isBlank()) {
+                return inlineKey.trim();
+            }
+            if (keyFile == null || keyFile.isBlank()) {
+                return "";
+            }
+            try {
+                String content = Files.readString(Path.of(keyFile.trim()), StandardCharsets.UTF_8);
+                return content == null ? "" : content.trim();
+            } catch (IOException ignored) {
+                return "";
+            }
         }
 
         public String getModel() {
@@ -180,6 +267,60 @@ public class AiServiceProperties {
 
         public void setBreakerRecoverSeconds(int breakerRecoverSeconds) {
             this.breakerRecoverSeconds = breakerRecoverSeconds;
+        }
+    }
+
+    /** 备用上游（OpenAI /chat/completions 兼容形制，如主上游为 Gemini 时的 DeepSeek 兜底）。 */
+    public static class Fallback {
+
+        private String apiKey = "";
+
+        private String apiKeyFile = "";
+
+        private String model = "";
+
+        private String baseUrl = "";
+
+        private String sentinelResource = "ai-upstream-fallback";
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        public String getApiKeyFile() {
+            return apiKeyFile;
+        }
+
+        public void setApiKeyFile(String apiKeyFile) {
+            this.apiKeyFile = apiKeyFile;
+        }
+
+        public String getModel() {
+            return model;
+        }
+
+        public void setModel(String model) {
+            this.model = model;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getSentinelResource() {
+            return sentinelResource;
+        }
+
+        public void setSentinelResource(String sentinelResource) {
+            this.sentinelResource = sentinelResource;
         }
     }
 

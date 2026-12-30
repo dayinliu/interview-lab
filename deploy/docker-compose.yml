@@ -306,8 +306,14 @@ services:
       REDIS_PORT: "6379"
       NACOS_ADDR: nacos:8848
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AI_API_KEY_FILE: ${AI_API_KEY_FILE:-}
       AI_MODEL: ${AI_MODEL:-deepseek-flash}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.deepseek.com}
+      AI_FALLBACK_API_KEY: ${AI_FALLBACK_API_KEY:-}
+      AI_FALLBACK_API_KEY_FILE: ${AI_FALLBACK_API_KEY_FILE:-}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
+      AI_FALLBACK_BASE_URL: ${AI_FALLBACK_BASE_URL:-}
     expose:
       - "8105"
     depends_on:

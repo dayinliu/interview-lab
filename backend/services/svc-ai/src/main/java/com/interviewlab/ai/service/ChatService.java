@@ -91,7 +91,7 @@ public class ChatService {
     /** I1 {model, configured}：configured = 功能开启且已注入上游 Key（不回显 Key）。 */
     public ModelVO modelInfo() {
         boolean configured = aiEnabled();
-        return new ModelVO(properties.getUpstream().getModel(), configured);
+        return new ModelVO(properties.getUpstream().activeDisplayModel(), configured);
     }
 
     // ==================== I3 会话列表 ====================
@@ -283,9 +283,7 @@ public class ChatService {
 
     /** AI 功能总开关（A2101 判定源；I1 configured 同源）。 */
     boolean aiEnabled() {
-        return properties.isEnabled()
-                && properties.getUpstream().getApiKey() != null
-                && !properties.getUpstream().getApiKey().isBlank();
+        return properties.isUpstreamConfigured();
     }
 
     private void requireAiEnabled() {

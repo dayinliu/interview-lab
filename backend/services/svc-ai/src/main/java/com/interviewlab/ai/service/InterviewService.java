@@ -117,9 +117,7 @@ public class InterviewService {
     }
 
     public PreparedStart prepareStart(long userId, InterviewStartReq req) {
-        if (!properties.isEnabled()
-                || properties.getUpstream().getApiKey() == null
-                || properties.getUpstream().getApiKey().isBlank()) {
+        if (!properties.isUpstreamConfigured()) {
             throw new BizException(ErrorCode.A2101);
         }
         String positionCode = req.positionCode() == null ? "" : req.positionCode().trim();
@@ -360,9 +358,7 @@ public class InterviewService {
     // ==================== 内部 ====================
 
     private void requireAiEnabled() {
-        if (!properties.isEnabled()
-                || properties.getUpstream().getApiKey() == null
-                || properties.getUpstream().getApiKey().isBlank()) {
+        if (!properties.isUpstreamConfigured()) {
             throw new BizException(ErrorCode.A2101);
         }
     }
